@@ -4,6 +4,9 @@ param(
     [string]$Machine = "MSX2+ - C-BIOS",
     [string]$Root = (Join-Path ([IO.Path]::GetTempPath()) "bluemsx-keytest"),
     [int]$BootMs = 8000,
+    # More command line, e.g. a cartridge in slot 2 that also listens to the
+    # PPI: /rom2 <image> /romtype2 Y8960
+    [string[]]$Extra = @(),
     [switch]$Visible
 )
 
@@ -19,7 +22,7 @@ $Exe = (Resolve-Path $Exe).Path
 $Rom = (Resolve-Path $Rom).Path
 New-Item -ItemType Directory -Force $Root | Out-Null
 
-$args2 = @('/machine', "`"$Machine`"", '/rom1', "`"$Rom`"", '/rootdir', "`"$Root`"")
+$args2 = @('/machine', "`"$Machine`"", '/rom1', "`"$Rom`"", '/rootdir', "`"$Root`"") + $Extra
 if (-not $Visible) { $args2 += '/hidden' }
 $p = Start-Process -FilePath $Exe -ArgumentList $args2 -WorkingDirectory (Split-Path $Exe) -PassThru
 $null = $p.Handle

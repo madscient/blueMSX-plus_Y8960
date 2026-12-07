@@ -43,6 +43,9 @@ Y8960 対応は upstream には存在しない、このフォーク固有の機�
 | `tests/ssgs-probe.c` + `ssgs-host-stub.c` | SSGS のコア単体試験（ヘッドレス）。配置・音量・パン・GPIO・6 ビットの番号・A2h の読み |
 | `tests/opllex-state-probe.c` | OPLLEX のステートの単体試験（ヘッドレス）。ラッパーのソースを取り込む |
 | `tests/msx-timer-probe.c` + `opl2ex-host-stub.c` | MSX-TIMER の単体試験（ヘッドレス）。分解能を下げたときの終わり |
+| `tests/opllex-eg-probe.c` | OPLLEX の EG の単体試験（ヘッドレス）。SL = 0 のスロットが DR によらず頂点に留まること（Y8960 の RTL、emu2413#24） |
+| `tests/pcm-probe.c` + `pcm-host-stub.c` | turboR PCM と 1 ビット音の単体試験（ヘッドレス）。ダブルバッファと 1364 クロックの時計、ミュート、SEL、ABh のビット操作とモード設定、SSGS の 1ch との音量比、マスターだけが効くこと、ステート |
+| `tests/pcmtest.asm` + `make-pcmtest.py` + `analyze-pcmtest.py` + `run-pcmtest.ps1` | turboR PCM と 1 ビット音を、エミュレータの中で SSG の 1ch と比べる。最終ミックスの録音を基本波の大きさで判定する。本体のキーボードのチャンネルを設定で切って録る。16KB |
 | `tests/MSX2+ - C-BIOS + Y8960 (whole cart)/` | Y8960 を**持たない** C-BIOS の MSX2+。`/rom1 <rom> /romtype1 Y8960` で、試験 ROM をカード一式に載せて挿す。Y8960 の試験はすべてこれで回す（ブロックごとの RomType は無い） |
 | `tests/MSX2+ - C-BIOS + MSX-AUDIO/` | Y8960 を**持たず**、本体に MSX-AUDIO（ROM 無しの Y8950）を置いた構成。`adpcmtest.rom` を素の ROM として挿し、本体の MSX-AUDIO のバックエンドを試す |
 
@@ -53,6 +56,8 @@ Y8960 対応は upstream には存在しない、このフォーク固有の機�
 **8 ブロックすべてに中身が入り、MSX 側から確かめられるものは確かめ終えた。**
 DCSG と、OPLLEX / OPL2EX の 2 回路目は 2026-10-16 の仕様書で消え、外してある。OPM は 2026-10-20 の仕様書で増えた。
 System Controller（識別だけ）は、ハードウェアの v0.9.9 に追随したときに足した（2026-11-04）。
+ハードウェアの v0.9.19 の turboR PCM と 1 ビット音は、上流へ出す枝 `fix/y8960-v0.9.19` にだけある（2026-12-08。上流に入ってから取り込む）。
+`pcm-probe`・`pcmtest` は、その枝の木か、取り込んだ後の木で回す。
 本体内蔵の `MSX2++` は別のハードウェアになるとの回答で、2026-10-17 に撤去した。
 MSX-MIXER だけは実機側が未実装で、入口（値を憶える）までで止まっている。
 
@@ -138,6 +143,19 @@ powershell -File doc/fork/y8960/tests/run-screen.ps1 -Exe <ビルド出力>/blue
 はず（**未検証**: 計算値で、50Hz の機種では走らせていない）。
 `NG` は、最初に外れた段の番号と読んだ値を出す。7 は SSGS が本体 PSG の読みを乱さないことを見る番人で、
 v0.9.9 より前の版でも OK になる。
+
+`pcmtest` は、SSG の 1ch、PCM（シングルバッファ、ダブルバッファ）、1 ビット音（ABh、AAh）、PCM（マスター 40h、SSG の音量 40h）の
+7 区間を、それぞれ約 1kHz の矩形波で鳴らす。`run-pcmtest.ps1` は、本体のキーボードのチャンネルを切った設定ファイルを置いた
+`/rootdir` で `run-sndtest.ps1` を呼ぶ（本体の PPI も同じ書き込みでキークリックを鳴らすため）。
+
+```sh
+py "doc/fork/y8960/tests/make-pcmtest.py" <pasmo.exe> <dir>/pcmtest.rom
+powershell -File doc/fork/y8960/tests/run-pcmtest.ps1 -Exe <ビルド出力>/blueMSX+.exe -Rom <dir>/pcmtest.rom -Wav <dir>/pcmtest.wav
+py "doc/fork/y8960/tests/analyze-pcmtest.py" <dir>/pcmtest.wav
+```
+
+期待する大きさは RTL（v0.9.19 の `mixier.v`）のミキサーの単位から出す。SSG の 1ch（最大・中央）が 723 × 16、PCM のフルスケールが
+255 × 64（+2.99dB）、1 ビット音が 2^14（+3.02dB）。
 
 ### ハードウェア側のサンプル曲
 
