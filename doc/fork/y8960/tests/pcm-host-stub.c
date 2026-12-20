@@ -13,6 +13,8 @@
 #include "AudioMixer.h"
 #include "DeviceManager.h"
 #include "DebugDeviceManager.h"
+#include "Board.h"
+#include "IoPort.h"
 
 static UInt32 sysTime = 0;
 UInt32* boardSysTime = &sysTime;
@@ -95,6 +97,37 @@ void dbgRegisterBankAddRegister(DbgRegisterBank* regBank, int index, const char*
 }
 
 char* langDbgRegs() { return "regs"; }
+
+/* For the machine's own turboR PCM, which the probe reads and writes through
+** the handlers it registers. Its timer only feeds its DAC, so it never fires. */
+IoPortRead  probeIoRead[256];
+IoPortWrite probeIoWrite[256];
+void*       probeIoRef[256];
+
+void ioPortRegister(int port, IoPortRead read, IoPortWrite write, void* ref)
+{
+    probeIoRead[port]  = read;
+    probeIoWrite[port] = write;
+    probeIoRef[port]   = ref;
+}
+void ioPortUnregister(int port, void* ref) { (void)port; (void)ref; }
+
+BoardTimer* boardTimerCreate(BoardTimerCb callback, void* ref) { (void)callback; (void)ref; return 0; }
+void boardTimerDestroy(BoardTimer* timer) { (void)timer; }
+void boardTimerAdd(BoardTimer* timer, UInt32 timeout) { (void)timer; (void)timeout; }
+void boardTimerRemove(BoardTimer* timer) { (void)timer; }
+void mixerSetEnable(Mixer* mixer, int enable) { (void)mixer; (void)enable; }
+
+char* langDbgDevPcm() { return "pcm"; }
+DbgIoPorts* dbgDeviceAddIoPorts(DbgDevice* dbgDevice, const char* name, UInt32 count)
+{
+    (void)dbgDevice; (void)name; (void)count;
+    return 0;
+}
+void dbgIoPortsAddPort(DbgIoPorts* ioPorts, int index, UInt16 port, DbgIoPortDirection direction, UInt8 value)
+{
+    (void)ioPorts; (void)index; (void)port; (void)direction; (void)value;
+}
 
 /* Save state: one table of section, tag and value. */
 typedef struct SaveState SaveState;

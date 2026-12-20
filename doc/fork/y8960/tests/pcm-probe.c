@@ -3,14 +3,15 @@
 **
 ** It links the blocks with stubbed blueMSX services, so it needs neither a
 ** machine nor a ROM and runs headless. Time is board time; one output sample
-** at 44100Hz is about 487 board clocks, a PCM clock period 1364. Every channel
+** at 44100Hz is about 487 board clocks, a PCM clock period 1368. Every channel
 ** is synced one sample at a time, as the mixer would do in small steps.
 **
-** What it checks comes from the cartridge's RTL (v0.9.21: tr_pcm.v,
-** ppi_1bit_sound.v, mixier.v):
-**  - A5h bit 0 = 0 is the double buffer: a sample goes out at the next tick
-**    of a clock that ticks every 1364 board clocks from the reset, whatever
-**    is written; bit 0 = 1 puts it out at once
+** The PCM is taken to work as the turboR's own, which its RTL (v0.9.21,
+** tr_pcm.v) does not yet; the levels and the 1-bit sound come from the RTL
+** (mixier.v, ppi_1bit_sound.v):
+**  - A5h bit 0 = 1 is the double buffer: a sample goes out at the next tick
+**    of a clock that ticks every 1368 board clocks from the reset, whatever
+**    is written; bit 0 = 0 puts it out at once
 **  - bit 1 = 0 mutes, bit 3 (SEL) gives silence
 **  - the PCM is (127 - value) * 64 and the 1-bit sound a step of 2^14, in
 **    units where one SSG channel at its maximum in the centre swings 723 * 16
@@ -18,10 +19,10 @@
 **    and a mode set clears it
 **  - only the master applies to the two
 **  - read, A4h gives the count of the ticks and A5h the comparator over the
-**    control; both are set against a model of tr_pcm.v, clock by clock, but for
-**    what the comparator compares with: silence, 7Fh, as on a turboR. The RTL
-**    of v0.9.21 compares with the PCM's own output in most settings, a fault
-**    that is to be fixed
+**    control. A write to A4h sets the count to 0 unless SEL is on, as the
+**    turboR's BIOS needs to play (PCMPLY) and to record (PCMREC). Both are set
+**    against a model stepped clock by clock, and against blueMSX+'s own turboR
+**    PCM (romMapperTurboRPcm.c) where the two mean the same
 **  - a high pulse of the 1-bit sound lasts at least 512 clocks of 42.95MHz,
 **    set against a model of ppi_1bit_sound.v by the area under the sound
 ** The timing checks compare a PCM step with a 1-bit sound step written at the
@@ -38,7 +39,7 @@
 **      pcm-probe.c pcm-host-stub.c %SRC%\SoundChips\Y8960Pcm.c ^
 **      %SRC%\SoundChips\DAC.c %SRC%\SoundChips\TimeStretch.c ^
 **      %SRC%\SoundChips\Y8960Ssgs.c %SRC%\SoundChips\BlipBuffer.cpp ^
-**      %SRC%\Memory\romMapperY8960Mixer.c
+**      %SRC%\Memory\romMapperY8960Mixer.c %SRC%\Memory\romMapperTurboRPcm.c
 **   pcm-probe.exe
 **
 ** Exit status is non-zero if any check fails.
@@ -53,6 +54,8 @@
 #include "Y8960Pcm.h"
 #include "Y8960Ssgs.h"
 #include "romMapperY8960.h"
+#include "romMapperTurboRPcm.h"
+#include "IoPort.h"
 
 extern MixerUpdateCallback probeSync[];
 extern void*               probeRef[];
@@ -60,12 +63,15 @@ extern int                 probeChannels;
 extern UInt32*             boardSysTime;
 extern UInt64              probeRendered;
 void probeStateClear(void);
+extern IoPortRead  probeIoRead[256];
+extern IoPortWrite probeIoWrite[256];
+extern void*       probeIoRef[256];
 
 #define RATE    44100
 #define FREQ    21477270
-/* The RTL's period, not the block's constant: the check has to catch a block
-** whose constant is wrong. */
-#define PERIOD  1364
+/* 228 clocks of 3.58MHz, not the block's constant: the check has to catch a
+** block whose constant is wrong. */
+#define PERIOD  (228 * 6)
 #define MAXREC  60000
 
 static int fails = 0;
@@ -236,7 +242,7 @@ static void levels(double* dbPcm, double* dbKc)
     ssgWrite(0x08, 15);
     ssgWrite(0x20, 0x80);       /* channel A's own volume and pan: unity, centre */
     ssgWrite(0x28, 0x80);
-    pcmWrite(1, 0x03, timeNow());
+    pcmWrite(1, 0x02, timeNow());
     startRecording();
     squares(8);
     ssgWrite(0x08, 0);
@@ -248,62 +254,60 @@ static void levels(double* dbPcm, double* dbKc)
     *dbKc  = 20 * log10(k / s);
 }
 
-/* tr_pcm.v as it stands in v0.9.21, without its sample hold, one call for one
-** enabled clock. The names are the RTL's. Every register is worked out from the
-** values before the clock, as its nonblocking assignments are. */
+/* The turboR's PCM, one call for one board clock. Every register is worked out
+** from the values before the clock. */
 typedef struct {
-    UInt32 counterLow;
-    UInt8  counter, da0, da1, adda, muteOff, filt, sel, smpl;
-} RtlPcm;
+    UInt32 low;
+    UInt8  counter, da0, da1, control;
+} ModelPcm;
 
-static void rtlPcmReset(RtlPcm* r)
+static void modelReset(ModelPcm* m)
 {
-    memset(r, 0, sizeof(*r));
-    r->da0 = r->da1 = 127;
+    memset(m, 0, sizeof(*m));
+    m->da0 = m->da1 = 127;
 }
 
-static void rtlPcmClock(RtlPcm* r, int write, int address, UInt8 wdata)
+static void modelClock(ModelPcm* m, int write, int address, UInt8 wdata)
 {
-    RtlPcm n = *r;
-    int    d0  = !(((r->counterLow >> 10) ^ (r->counterLow >> 8)) & 1);
-    int    end = r->counterLow == 67;
+    ModelPcm n = *m;
 
-    n.counterLow = end ? 0 : (((r->counterLow << 1) | d0) & 0x7ff);
-    if (end) {
-        n.counter = (r->counter + 1) & 3;
-        n.da1     = r->da0;
+    n.low = m->low + 1;
+    if (n.low == PERIOD) {
+        n.low     = 0;
+        n.counter = (m->counter + 1) & 3;
+        n.da1     = m->da0;
     }
-    if (write && !address) n.da0 = wdata;
-    if (write && address) {
-        n.smpl    = (wdata >> 4) & 1;
-        n.sel     = (wdata >> 3) & 1;
-        n.filt    = (wdata >> 2) & 1;
-        n.muteOff = (wdata >> 1) & 1;
-        n.adda    = wdata & 1;
+    if (write && !address) {
+        n.da0 = wdata;
+        if (!(m->control & 0x08)) n.counter = 0;
     }
-    *r = n;
+    if (write && address) n.control = wdata & 0x1f;
+    if (!(n.control & 0x01)) n.da1 = n.da0;
+    *m = n;
 }
 
-static UInt8 rtlPcmRead(const RtlPcm* r, int address)
+static UInt8 modelRead(const ModelPcm* m, int address)
 {
-    UInt8 active = r->adda ? r->da0 : r->da1;
-    if (!address) return r->counter;
-    return (UInt8)(((active < 0x80) << 7) | (r->smpl << 4) | (r->sel << 3) |
-                   (r->filt << 2) | (r->muteOff << 1) | r->adda);
+    return address ? (UInt8)(((m->da1 < 0x80) << 7) | m->control) : m->counter;
 }
 
-/* Random writes and reads of both registers, against the model. Nothing falls
-** within 8 clocks of a tick or 60 of the access before it, which is closer
-** than two accesses of an MSX come: the RTL takes a clock or two to settle. */
-static void readsAgainstRtl(void)
+/* Random writes and reads of both registers, against the model and against the
+** machine's own turboR PCM. That one always takes the sample last written for
+** its comparator and always sets its count back, so the first is compared with
+** bit 0 clear, and the second as long as SEL has been off since the last write
+** to A4h. Nothing falls within 8 clocks of a tick or 60 of the access before
+** it, which is closer than two accesses of an MSX come. */
+static void readsAgainstModel(void)
 {
-    RtlPcm rtl;
+    ModelPcm m;
     UInt32 base = timeNow(), clock = 0;
     int    i, badCount = 0, badControl = 0, badPeek = 0, ones = 0, zeros = 0, counts[4] = { 0 };
+    int    own = 0, badOwn = 0, ownCount = 1;
 
     *boardSysTime = base;
     y8960PcmReset(pcm, base);
-    rtlPcmReset(&rtl);
+    modelReset(&m);
+    romMapperTurboRPcmCreate();
     srand(3);
     for (i = 0; i < 40000; i++) {
         UInt32 at = clock + 60 + (UInt32)(rand() % (i & 64 ? 4000 : 300));
@@ -312,20 +316,23 @@ static void readsAgainstRtl(void)
 
         if (at % PERIOD < 8)           at += 8;
         if (at % PERIOD > PERIOD - 8)  at += 16;
-        while (clock < at) { rtlPcmClock(&rtl, 0, 0, 0); clock++; }
+        while (clock < at) { modelClock(&m, 0, 0, 0); clock++; }
         while (y8960PcmPendingTick(pcm, &t) && (Int32)(t - (base + at)) <= 0) y8960PcmTick(pcm, t);
         *boardSysTime = base + at;
 
         if (rand() % 3 == 0) {
             UInt8 v = (UInt8)rand();
+            if (!port) ownCount = !(m.control & 0x08);
             y8960PcmWrite(pcm, port, v, base + at);
-            rtlPcmClock(&rtl, 1, port, v);
+            probeIoWrite[0xA4 + port](probeIoRef[0xA4 + port], (UInt16)(0xA4 + port), v);
+            modelClock(&m, 1, port, v);
             clock++;
         }
         else {
-            UInt8 want = rtlPcmRead(&rtl, port);
+            UInt8 want = modelRead(&m, port);
             UInt8 peek = y8960PcmPeekPort(pcm, port, base + at);
             UInt8 got  = y8960PcmRead(pcm, port, base + at);
+            UInt8 theirs = probeIoRead[0xA4 + port](probeIoRef[0xA4 + port], (UInt16)(0xA4 + port));
             if (got != peek) badPeek++;
             if (port) {
                 badControl += got != want;
@@ -335,13 +342,18 @@ static void readsAgainstRtl(void)
                 badCount += got != want;
                 counts[want]++;
             }
+            if (port ? !(m.control & 0x01) : ownCount) {
+                own++;
+                badOwn += got != theirs;
+            }
         }
     }
-    printf("  reads against the RTL: comparator 1 %d times, 0 %d times; counts %d %d %d %d\n",
-           ones, zeros, counts[0], counts[1], counts[2], counts[3]);
-    check("A4h read gives the RTL's count of the ticks", badCount == 0);
-    check("A5h read gives the RTL's control and the comparator against 7Fh", badControl == 0);
+    printf("  reads against the model: comparator 1 %d times, 0 %d times; counts %d %d %d %d; %d against the turboR's own\n",
+           ones, zeros, counts[0], counts[1], counts[2], counts[3], own);
+    check("A4h read gives the count of the ticks", badCount == 0);
+    check("A5h read gives the control and the comparator against 7Fh", badControl == 0);
     check("a peek gives what the read then gives", badPeek == 0);
+    check("the reads are those of the machine's own turboR PCM", own > 5000 && badOwn == 0);
 }
 
 /* ppi_1bit_sound.v as it stands in v0.9.21, one call for one 42.95MHz clock. */
@@ -457,7 +469,7 @@ int main(void)
 
     /* 2. the single buffer puts a sample out at once, as large as it should be */
     settle();
-    pcmWrite(1, 0x03, timeNow());
+    pcmWrite(1, 0x02, timeNow());
     t = timeNow() + 15000;
     startRecording();
     pcmWrite(0, 0x00, t);
@@ -471,11 +483,11 @@ int main(void)
         c2 = crossing(recKc, at, recLen);
     }
     printf("  single buffer: PCM step %.0f at %.2f, 1-bit step %.0f at %.2f\n", h1, c1, h2, c2);
-    check("single buffer (A5h = 03h): the sample goes out at once", fabs(c1 - c2) < 0.25);
+    check("single buffer (A5h = 02h): the sample goes out at once", fabs(c1 - c2) < 0.25);
     check("PCM 00h against the 1-bit sound: 127 * 64 to 2^14", fabs(h1 / h2 - 8128.0 / 16384) < 0.01);
     /* From silence again, since the leak moves the level a step starts from. */
     settle();
-    pcmWrite(1, 0x03, timeNow());
+    pcmWrite(1, 0x02, timeNow());
     startRecording();
     pcmWrite(0, 0xFF, timeNow() + 15000);
     render(40);
@@ -485,7 +497,7 @@ int main(void)
 
     /* 3. the double buffer waits for the next tick */
     settle();
-    pcmWrite(1, 0x02, timeNow());
+    pcmWrite(1, 0x03, timeNow());
     t = nextTick(timeNow() + 15000) + 300;
     tick = nextTick(t);
     startRecording();
@@ -501,19 +513,19 @@ int main(void)
     }
     printf("  double buffer: written %u clocks before the tick; PCM at %.2f, the tick at %.2f\n",
            tick - t, c1, c2);
-    check("double buffer (A5h = 02h): the sample goes out at the next tick",
+    check("double buffer (A5h = 03h): the sample goes out at the next tick",
           fabs(c1 - c2) < 0.25 && h1 > 1000);
 
-    /* 4. the clock: every 1364 board clocks from the reset, whatever is written */
+    /* 4. the clock: every 1368 board clocks from the reset, whatever is written */
     settle();
-    pcmWrite(1, 0x02, timeNow());
+    pcmWrite(1, 0x03, timeNow());
     ok = 1;
     srand(1);
     t = timeNow();
     for (i = 0; i < 400; i++) {
         UInt32 at = t += 50 + (UInt32)(rand() % 3000);
         UInt32 pending;
-        if (i % 3 == 0) pcmWrite(1, (UInt8)((rand() & 1) ? 0x02 : 0x03), at);
+        if (i % 3 == 0) pcmWrite(1, (UInt8)(0x01 | (rand() & 0x1e)), at);
         /* A value the second stage cannot hold yet, so that one always waits. */
         pcmWrite(0, (UInt8)(i + 1), at);
         if (!y8960PcmPendingTick(pcm, &pending) || (pending - pcmReset) % PERIOD != 0 ||
@@ -521,12 +533,12 @@ int main(void)
             ok = 0;
         }
     }
-    check("the clock ticks every 1364 clocks from the reset, writes or not", ok);
+    check("the clock ticks every 1368 clocks from the reset, writes or not", ok);
 
     /* 5. a pulse narrower than a period: gone between two ticks, one period
     **    wide across one */
     settle();
-    pcmWrite(1, 0x02, timeNow());
+    pcmWrite(1, 0x03, timeNow());
     tick = nextTick(timeNow() + 5000);
     startRecording();
     pcmWrite(0, 0x00, tick + 100);
@@ -558,17 +570,17 @@ int main(void)
 
     /* 6. SEL gives silence, not the RTL's direct level */
     settle();
-    pcmWrite(1, 0x03, timeNow());
+    pcmWrite(1, 0x02, timeNow());
     pcmWrite(0, 0x7F, timeNow() + 100);
     startRecording();
     t = timeNow() + 200;
     for (i = 0; i < 40; i++) {
-        pcmWrite(1, (UInt8)((i & 1) ? 0x0B : 0x03), t);
+        pcmWrite(1, (UInt8)((i & 1) ? 0x0A : 0x02), t);
         t += HALF_TONE;
     }
     runTo(t);
     check("SEL (A5h bit 3) toggled with A4h = 7Fh stays silent", maxAbs(recPcm, 0, recLen) < 1);
-    pcmWrite(1, 0x0B, timeNow());
+    pcmWrite(1, 0x0A, timeNow());
     startRecording();
     pcmWrite(0, 0x00, timeNow() + 100);
     render(100);
@@ -619,7 +631,7 @@ int main(void)
           fabs(h3 - db1 - 6.02) < 0.1 && fabs(c1 - db2 - 6.02) < 0.1);
 
     /* 9. the registers read back, and the 1-bit sound's shortest pulse */
-    readsAgainstRtl();
+    readsAgainstModel();
     settle();
     ok = 1;
     for (i = 0; i < 9; i++) {
@@ -627,28 +639,43 @@ int main(void)
         ok &= y8960PcmPeekPort(pcm, 0, tick - 1) == (((tick - pcmReset) / PERIOD - 1) & 3);
         ok &= y8960PcmPeekPort(pcm, 0, tick)     == (((tick - pcmReset) / PERIOD) & 3);
     }
-    check("the count steps on the tick, every 1364 clocks from the reset", ok);
+    check("the count steps on the tick, every 1368 clocks from the reset", ok);
 
     /* A read that passes a tick whose timer has not run yet. The mapper then
     ** asks what to wait for, and drops the timer when there is nothing. */
     settle();
-    pcmWrite(1, 0x02, timeNow());
+    pcmWrite(1, 0x03, timeNow());
     tick = nextTick(timeNow() + 15000);
     startRecording();
     pcmWrite(0, 0x00, tick - 300);
     *boardSysTime = tick + 20;
     y8960PcmRead(pcm, 0, tick + 20);
     ok = !y8960PcmPendingTick(pcm, &t);
-    ok &= y8960PcmPeekPort(pcm, 0, tick + 20) == (((tick - pcmReset) / PERIOD) & 3);
+    ok &= y8960PcmPeekPort(pcm, 0, tick + 20) == 1;     /* the write was count 0 */
     render(60);
     check("a read just past a tick lets the waiting sample out",
-          ok && stepAt(recPcm, recLen - 40) > 1000);
+          ok && stepAt(recPcm, recLen - 60) > 1000);
+
+    /* Back to the single buffer, what waits goes out at once; into the double
+    ** buffer, what is out stays. */
+    settle();
+    pcmWrite(1, 0x03, timeNow());
+    tick = nextTick(timeNow() + 5000);
+    pcmWrite(0, 0x20, tick - 900);
+    ok = y8960PcmPeek(pcm, 1) == 0x7F;
+    pcmWrite(1, 0x02, tick - 800);
+    ok &= y8960PcmPeek(pcm, 1) == 0x20 && !y8960PcmPendingTick(pcm, &t);
+    pcmWrite(0, 0x30, tick - 700);
+    pcmWrite(1, 0x03, tick - 600);
+    ok &= y8960PcmPeek(pcm, 1) == 0x30 && !y8960PcmPendingTick(pcm, &t);
+    check("turning the double buffer off lets the sample out, turning it on keeps it", ok);
 
     pulseWidths();
 
-    /* 10. a state saved with a sample waiting in the double buffer */
+    /* 10. a state saved with a sample waiting in the double buffer, and with
+    **     SEL on, under which a write leaves the count alone */
     settle();
-    pcmWrite(1, 0x02, timeNow());
+    pcmWrite(1, 0x0B, timeNow());
     tick = nextTick(timeNow() + 5000);
     while ((((tick - pcmReset) / PERIOD) & 3) != 3) tick += PERIOD;
     pcmWrite(0, 0x00, tick - 500);
@@ -661,11 +688,11 @@ int main(void)
     /* Scramble everything, then load at the same board time. */
     y8960PcmReset(pcm, tick - 300);
     pcmReset = tick - 300;
-    y8960PcmWrite(pcm, 1, 0x03, tick - 300);
+    y8960PcmWrite(pcm, 1, 0x02, tick - 300);
     y8960KeyclickReset(kc, tick - 300);
     y8960PcmLoadState(pcm, tick - 300);
     y8960KeyclickLoadState(kc, tick - 300);
-    ok = y8960PcmPeek(pcm, 0) == 0x00 && y8960PcmPeek(pcm, 1) == 0x7F && y8960PcmPeek(pcm, 2) == 0x02;
+    ok = y8960PcmPeek(pcm, 0) == 0x00 && y8960PcmPeek(pcm, 1) == 0x7F && y8960PcmPeek(pcm, 2) == 0x0B;
     ok &= y8960PcmPendingTick(pcm, &t) && t == tick;
     check("a saved state keeps the waiting sample and the tick it waits for", ok);
     check("a saved state keeps the count of the ticks",
@@ -684,7 +711,7 @@ int main(void)
     t = timeNow();
     ok = 1;
     for (i = 0; i < 16 * 256; i++) {
-        UInt8 control = (UInt8)((i >> 8) << 1 | 1);
+        UInt8 control = (UInt8)((i >> 8) << 1);
         UInt8 value   = (UInt8)i;
         t += 100;
         y8960PcmWrite(pcm, 1, control, t);

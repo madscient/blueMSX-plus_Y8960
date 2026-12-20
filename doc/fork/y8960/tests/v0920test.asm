@@ -13,18 +13,28 @@
 ;                same chip on both, and the window's 7FF2h-7FF3h stay
 ;   3 PCM READ   7FE1h reads the control and, in bit 7, the comparator, whether
 ;                A4h-A5h or the window wrote them. A4h and A5h do not answer,
-;                and 7FE2h and 7FE3h are not the PCM. The comparator is taken
-;                as a turboR's, against silence in every setting; the RTL of
-;                v0.9.21 is not so yet
+;                and 7FE2h and 7FE3h are not the PCM
 ;   4 PCM COUNT  the changes of 7FE0h over six frames, printed. 21.47727MHz
-;                over 1364 comes to 1576 or 1577 (0628h, 0629h) at 60Hz;
-;                1368, the turboR's own, to 1572. 0626h-062Bh passes
+;                over 1368 comes to 1572 (0624h) at 60Hz; 1364, which the RTL
+;                of v0.9.21 has, to 1576. 0622h-0626h passes
 ;   5 PCM INPUT  halving finds the input at 7Fh, silence, with SEL, with SEL and
 ;                bit 2, and with neither
 ;   6 RAM BANK   over a RAM bank in RAM mode 7FE0h-7FE1h are RAM, and what is
 ;                written there does not reach the PCM; over a ROM bank, and its
 ;                mirror from #32 up, they are the PCM; over the SCC (#63) a
 ;                write does not reach the PCM either
+;   7 PCM PLAY   the turboR BIOS's way of playing, which waits for the count
+;                to leave 0 and to reach the rate after each write. Samples in
+;                six frames at the rates 2, 3 and 4, where the write has to set
+;                the count to 0: about 786, 524 and 393. Without that every rate
+;                is 393. A Z80 is too slow for the rate 1 here
+;   8 PCM REC    the BIOS's way of recording, which adds the rate to the count
+;                it waits for and writes A4h in between, with SEL on: the same
+;                numbers, where the writes have to leave the count alone
+;
+; Steps 3 to 8 take the PCM as the turboR's own, which the RTL of v0.9.21 is not
+; yet: A5h bit 0 clear puts a sample out at once, and the comparator is against
+; silence in every setting.
 ;
 ; An NG prints the step that failed first and the value it read.
 ; Interrupts are off throughout: CHPUT may turn them back on, so every test
@@ -49,6 +59,8 @@ OP2_ST  equ     0c2h            ; the second pair
 OP2_DT  equ     0c3h
 
 VDP_ST  equ     099h
+
+loopat  equ     0e000h          ; work in RAM
 
         org     04000h
 
@@ -175,36 +187,36 @@ init:
 ; The comparator reads 1 up to 7Fh and 0 from 80h.
         di
         ld      bc, 0
-        ld      a, 003h
+        ld      a, 002h
         ld      (PCMWC), a
         ld      a, 07fh
         ld      (PCMW), a
         ld      a, (PCMWC)
-        ld      de, 00183h
+        ld      de, 00182h
         call    expect
         ld      a, 080h
         ld      (PCMW), a
         ld      a, (PCMWC)
-        ld      de, 00203h
+        ld      de, 00202h
         call    expect
-        ld      a, 001h                 ; through the ports
+        xor     a                       ; through the ports
         out     (PCMC), a
         ld      a, 07fh
         out     (PCMD), a
         ld      a, (PCMWC)
-        ld      de, 00381h
+        ld      de, 00380h
         call    expect
-        ld      a, 011h                 ; hold
+        ld      a, 010h                 ; hold
         out     (PCMC), a
         ld      a, 040h
         out     (PCMD), a
         ld      a, (PCMWC)
-        ld      de, 00491h
+        ld      de, 00490h
         call    expect
         ld      a, 0bfh
         out     (PCMD), a
         ld      a, (PCMWC)
-        ld      de, 00511h
+        ld      de, 00510h
         call    expect
         in      a, (PCMC)
         ld      de, 006ffh
@@ -259,11 +271,11 @@ t4_same:
         call    print
         pop     hl
         push    hl
-        ld      de, 00626h
+        ld      de, 00622h
         or      a
         sbc     hl, de
         jr      c, t4_ng
-        ld      de, 6
+        ld      de, 5
         or      a
         sbc     hl, de
         jr      nc, t4_ng
@@ -286,15 +298,15 @@ t4_print:
 ; --- 5. the PCM's input
         di
         ld      bc, 0
-        ld      a, 009h                 ; SEL, single buffer
+        ld      a, 008h                 ; SEL, single buffer
         call    halve
         ld      de, 0017fh
         call    expect
-        ld      a, 00dh                 ; SEL and bit 2
+        ld      a, 00ch                 ; SEL and bit 2
         call    halve
         ld      de, 0027fh
         call    expect
-        ld      a, 001h                 ; neither
+        xor     a                       ; neither
         call    halve
         ld      de, 0037fh
         call    expect
@@ -327,7 +339,7 @@ t5_next:
 t6:
         di
         ld      bc, 0
-        ld      a, 001h                 ; the PCM: 20h, single buffer
+        xor     a                       ; the PCM: 20h, single buffer
         ld      (PCMWC), a
         ld      a, 020h
         ld      (PCMW), a
@@ -348,7 +360,7 @@ t6:
         ld      a, 001h                 ; BANK1 = #1, ROM
         ld      (RAMBK1), a
         ld      a, (PCMWC)
-        ld      de, 00381h
+        ld      de, 00380h
         call    expect
         ld      a, (PCMW)
         and     0fch
@@ -357,7 +369,7 @@ t6:
         ld      a, 021h                 ; #33, the mirror of #1
         ld      (RAMBK1), a
         ld      a, (PCMWC)
-        ld      de, 00581h
+        ld      de, 00580h
         call    expect
         ld      a, 010h                 ; what the RAM took is still there
         ld      (RAMBK1), a
@@ -373,7 +385,7 @@ t6:
         ld      a, 001h
         ld      (RAMBK1), a
         ld      a, (PCMWC)
-        ld      de, 00781h
+        ld      de, 00780h
         call    expect
         xor     a
         ld      (RAMMODE), a
@@ -381,9 +393,144 @@ t6:
         ld      hl, msg_t6
         call    report
 
+; --- 7. playing as the turboR's BIOS does
+        ld      hl, play
+        ld      a, 003h
+        call    rates
+        ld      hl, msg_t7
+        call    report
+
+; --- 8. recording as it does
+        ld      hl, record
+        ld      a, 00ch
+        call    rates
+        ld      hl, msg_t8
+        call    report
+
         ld      hl, msg_done
         call    print
         ei
+        ret
+
+; Counts the samples a loop gets through in six frames at each of the three
+; rates, and checks them to within 8.
+; In:  A = the control, HL = the loop. Out: BC for report. Destroys AF, DE, HL, IX
+rates:
+        di
+        ld      (PCMWC), a
+        ld      (loopat), hl
+        ld      ix, ratetbl
+        ld      bc, 0
+        xor     a                       ; status register 0
+        out     (VDP_ST), a
+        ld      a, 08fh
+        out     (VDP_ST), a
+rates_next:
+        push    bc
+        ld      e, (ix + 0)             ; the rate, 4 as 0
+        in      a, (VDP_ST)
+        call    vsync
+        ld      d, 6
+        ld      l, 1
+        exx
+        ld      hl, 0
+        exx
+rates_loop:
+        call    sample
+        exx
+        inc     hl
+        exx
+        in      a, (VDP_ST)
+        rlca
+        jr      nc, rates_loop
+        dec     d
+        jr      nz, rates_loop
+        exx
+        push    hl
+        exx
+        pop     hl
+        ld      e, (ix + 1)
+        ld      d, (ix + 2)
+        or      a
+        sbc     hl, de                  ; the count less the lowest
+        pop     bc
+        ld      a, h
+        or      a
+        jr      nz, rates_miss
+        ld      a, l
+        cp      17
+        jr      c, rates_ok
+rates_miss:
+        ld      a, c
+        or      a
+        jr      nz, rates_ok
+        ld      c, (ix + 3)
+        ld      b, l
+rates_ok:
+        ld      de, 4
+        add     ix, de
+        ld      a, (ix + 3)
+        or      a
+        jr      nz, rates_next
+        jp      pcmoff
+
+; The rate, the lowest count that passes, the step.
+ratetbl:
+        db      2
+        dw      786 - 8
+        db      1
+        db      3
+        dw      524 - 8
+        db      2
+        db      0
+        dw      393 - 8
+        db      3
+        db      0, 0, 0, 0
+
+sample:
+        push    hl
+        ld      hl, (loopat)
+        ex      (sp), hl
+        ret
+
+; PCMPLY's wait: write, then until the count leaves 0, then until it is the rate.
+; In:  E = the rate. Destroys AF
+play:
+        ld      a, 07fh
+        ld      (PCMW), a
+play_0:
+        ld      a, (PCMW)
+        or      a
+        jr      z, play_0
+play_1:
+        ld      a, (PCMW)
+        cp      e
+        jr      nz, play_1
+        ret
+
+; PCMREC's wait: until the count is L, then L goes on by the rate; at rate 4 it
+; waits for 0 and then for 1. Two writes stand for its eight.
+; In:  E = the rate, L = the count to wait for. Out: L. Destroys AF
+record:
+        ld      a, e
+        or      a
+        jr      nz, record_1
+record_0:
+        ld      a, (PCMW)
+        or      a
+        jr      nz, record_0
+        ld      l, 1
+record_1:
+        ld      a, (PCMW)
+        cp      l
+        jr      nz, record_1
+        add     a, e
+        and     3
+        ld      l, a
+        ld      a, 080h
+        ld      (PCMW), a
+        ld      a, 040h
+        ld      (PCMW), a
         ret
 
 ; The PCM back to silence, muted. Destroys A
@@ -473,6 +620,10 @@ msg_t5:
         db      "5 PCM INPUT: ", 0
 msg_t6:
         db      "6 RAM BANK: ", 0
+msg_t7:
+        db      "7 PCM PLAY: ", 0
+msg_t8:
+        db      "8 PCM REC: ", 0
 msg_ok:
         db      "OK", 13, 10, 0
 msg_ok_:

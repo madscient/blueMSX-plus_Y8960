@@ -25,7 +25,7 @@ VOLMST  equ     07ffeh          ; the mixer's master volume, in the window
 PCMW    equ     07fe0h          ; PCM sample, in the window
 PCMWC   equ     07fe1h          ; PCM control, in the window
 PCMD    equ     0a4h            ; PCM sample
-PCMC    equ     0a5h            ; PCM control: b0 single buffer, b1 sound on
+PCMC    equ     0a5h            ; PCM control: b0 double buffer, b1 sound on
 PPIC    equ     0aah            ; PPI port C, bit 7 the 1-bit sound
 PPICTL  equ     0abh            ; PPI control: 0Fh sets bit 7, 0Eh clears it
 
@@ -67,17 +67,17 @@ init:
 ; --- B. PCM, single buffer: 00h and FFh
         ld      hl, msg_b
         call    print
-        ld      a, 003h
+        ld      a, 002h
         out     (PCMC), a
         call    pcmsquare
 
 ; --- C. PCM, double buffer: 00h and FFh
         ld      hl, msg_c
         call    print
-        ld      a, 002h
+        ld      a, 003h
         out     (PCMC), a
         call    pcmsquare
-        ld      a, 003h
+        ld      a, 002h
         out     (PCMC), a
 
 ; --- D. 1-bit sound through ABh: 0Fh and 0Eh
@@ -127,7 +127,7 @@ init:
 ; --- H. PCM, as B, through the window
         ld      hl, msg_h
         call    print
-        ld      a, 003h
+        ld      a, 002h
         ld      (PCMWC), a
         call    winsquare
         ld      a, 07fh
