@@ -42,6 +42,13 @@ MixerVoices* mixerAttachVoices(Mixer* mixer, Int32 handle, Int32 count,
     return 0;
 }
 
+void mixerSetStateCallback(Mixer* mixer, Int32 handle, MixerStateCallback callback)
+{
+    (void)mixer; (void)handle; (void)callback;
+}
+
+void boardEndBoost(void) {}
+
 int  debugDeviceRegister(DbgDeviceType type, const char* name, DebugCallbacks* callbacks, void* ref)
 {
     (void)type; (void)name; (void)callbacks; (void)ref;
