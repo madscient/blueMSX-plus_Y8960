@@ -13,11 +13,14 @@
 ;                same chip on both, and the window's 7FF2h-7FF3h stay
 ;   3 PCM READ   7FE1h reads the control and, in bit 7, the comparator, whether
 ;                A4h-A5h or the window wrote them. A4h and A5h do not answer,
-;                and 7FE2h and 7FE3h are not the PCM
+;                and 7FE2h and 7FE3h are not the PCM. The comparator is taken
+;                as a turboR's, against silence in every setting; the RTL of
+;                v0.9.21 is not so yet
 ;   4 PCM COUNT  the changes of 7FE0h over six frames, printed. 21.47727MHz
 ;                over 1364 comes to 1576 or 1577 (0628h, 0629h) at 60Hz;
 ;                1368, the turboR's own, to 1572. 0626h-062Bh passes
-;   5 PCM INPUT  with SEL, halving finds the input at 7Fh, silence
+;   5 PCM INPUT  halving finds the input at 7Fh, silence, with SEL, with SEL and
+;                bit 2, and with neither
 ;   6 RAM BANK   over a RAM bank in RAM mode 7FE0h-7FE1h are RAM, and what is
 ;                written there does not reach the PCM; over a ROM bank, and its
 ;                mirror from #32 up, they are the PCM; over the SCC (#63) a
@@ -169,37 +172,36 @@ init:
         call    report
 
 ; --- 3. the PCM's registers read back
-; Without a hold the comparator sets the sample against 7Fh minus itself: 20h
-; is not above 5Fh and reads 1, 60h is above 1Fh and reads 0.
+; The comparator reads 1 up to 7Fh and 0 from 80h.
         di
         ld      bc, 0
         ld      a, 003h
         ld      (PCMWC), a
-        ld      a, 020h
+        ld      a, 07fh
         ld      (PCMW), a
         ld      a, (PCMWC)
         ld      de, 00183h
         call    expect
-        ld      a, 060h
+        ld      a, 080h
         ld      (PCMW), a
         ld      a, (PCMWC)
         ld      de, 00203h
         call    expect
         ld      a, 001h                 ; through the ports
         out     (PCMC), a
-        ld      a, 020h
+        ld      a, 07fh
         out     (PCMD), a
         ld      a, (PCMWC)
         ld      de, 00381h
         call    expect
-        ld      a, 011h                 ; hold 5Fh
+        ld      a, 011h                 ; hold
         out     (PCMC), a
-        ld      a, 05fh
+        ld      a, 040h
         out     (PCMD), a
         ld      a, (PCMWC)
         ld      de, 00491h
         call    expect
-        ld      a, 060h
+        ld      a, 0bfh
         out     (PCMD), a
         ld      a, (PCMWC)
         ld      de, 00511h
@@ -285,6 +287,25 @@ t4_print:
         di
         ld      bc, 0
         ld      a, 009h                 ; SEL, single buffer
+        call    halve
+        ld      de, 0017fh
+        call    expect
+        ld      a, 00dh                 ; SEL and bit 2
+        call    halve
+        ld      de, 0027fh
+        call    expect
+        ld      a, 001h                 ; neither
+        call    halve
+        ld      de, 0037fh
+        call    expect
+        call    pcmoff
+        ld      hl, msg_t5
+        call    report
+        jr      t6
+
+; Finds the highest sample the comparator reads 1 for, halving.
+; In:  A = the control. Out: A = the sample. Destroys DE, H
+halve:
         ld      (PCMWC), a
         ld      de, 08000h              ; D = the bit tried, E = found so far
 t5_bit:
@@ -300,13 +321,10 @@ t5_next:
         srl     d
         jr      nc, t5_bit
         ld      a, e
-        ld      de, 0017fh
-        call    expect
-        call    pcmoff
-        ld      hl, msg_t5
-        call    report
+        ret
 
 ; --- 6. under a RAM bank
+t6:
         di
         ld      bc, 0
         ld      a, 001h                 ; the PCM: 20h, single buffer

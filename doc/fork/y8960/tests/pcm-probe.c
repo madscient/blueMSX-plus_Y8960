@@ -18,7 +18,10 @@
 **    and a mode set clears it
 **  - only the master applies to the two
 **  - read, A4h gives the count of the ticks and A5h the comparator over the
-**    control; both are set against a model of tr_pcm.v, clock by clock
+**    control; both are set against a model of tr_pcm.v, clock by clock, but for
+**    what the comparator compares with: silence, 7Fh, as on a turboR. The RTL
+**    of v0.9.21 compares with the PCM's own output in most settings, a fault
+**    that is to be fixed
 **  - a high pulse of the 1-bit sound lasts at least 512 clocks of 42.95MHz,
 **    set against a model of ppi_1bit_sound.v by the area under the sound
 ** The timing checks compare a PCM step with a 1-bit sound step written at the
@@ -245,12 +248,12 @@ static void levels(double* dbPcm, double* dbKc)
     *dbKc  = 20 * log10(k / s);
 }
 
-/* tr_pcm.v as it stands in v0.9.21, one call for one enabled clock. The names
-** are the RTL's. Every register is worked out from the values before the
-** clock, as its nonblocking assignments are. */
+/* tr_pcm.v as it stands in v0.9.21, without its sample hold, one call for one
+** enabled clock. The names are the RTL's. Every register is worked out from the
+** values before the clock, as its nonblocking assignments are. */
 typedef struct {
     UInt32 counterLow;
-    UInt8  counter, da0, da1, adda, muteOff, filt, sel, smpl, sampleHold, waveOut;
+    UInt8  counter, da0, da1, adda, muteOff, filt, sel, smpl;
 } RtlPcm;
 
 static void rtlPcmReset(RtlPcm* r)
@@ -264,16 +267,12 @@ static void rtlPcmClock(RtlPcm* r, int write, int address, UInt8 wdata)
     RtlPcm n = *r;
     int    d0  = !(((r->counterLow >> 10) ^ (r->counterLow >> 8)) & 1);
     int    end = r->counterLow == 67;
-    UInt8  active    = r->adda ? r->da0 : r->da1;
-    UInt8  filterOut = r->sel ? 127 : r->waveOut;   /* sound_in is 0 */
 
     n.counterLow = end ? 0 : (((r->counterLow << 1) | d0) & 0x7ff);
     if (end) {
         n.counter = (r->counter + 1) & 3;
         n.da1     = r->da0;
     }
-    if (!r->smpl) n.sampleHold = r->filt ? r->waveOut : filterOut;
-    n.waveOut = (UInt8)(127 - active);
     if (write && !address) n.da0 = wdata;
     if (write && address) {
         n.smpl    = (wdata >> 4) & 1;
@@ -289,7 +288,7 @@ static UInt8 rtlPcmRead(const RtlPcm* r, int address)
 {
     UInt8 active = r->adda ? r->da0 : r->da1;
     if (!address) return r->counter;
-    return (UInt8)(((active > r->sampleHold ? 0 : 1) << 7) | (r->smpl << 4) | (r->sel << 3) |
+    return (UInt8)(((active < 0x80) << 7) | (r->smpl << 4) | (r->sel << 3) |
                    (r->filt << 2) | (r->muteOff << 1) | r->adda);
 }
 
@@ -300,7 +299,7 @@ static void readsAgainstRtl(void)
 {
     RtlPcm rtl;
     UInt32 base = timeNow(), clock = 0;
-    int    i, badCount = 0, badControl = 0, badPeek = 0, ones = 0, zeros = 0, held = 0, counts[4] = { 0 };
+    int    i, badCount = 0, badControl = 0, badPeek = 0, ones = 0, zeros = 0, counts[4] = { 0 };
 
     *boardSysTime = base;
     y8960PcmReset(pcm, base);
@@ -331,7 +330,6 @@ static void readsAgainstRtl(void)
             if (port) {
                 badControl += got != want;
                 if (want & 0x80) ones++; else zeros++;
-                if (want & 0x10) held++;
             }
             else {
                 badCount += got != want;
@@ -339,10 +337,10 @@ static void readsAgainstRtl(void)
             }
         }
     }
-    printf("  reads against the RTL: comparator 1 %d times, 0 %d times, %d of them held; counts %d %d %d %d\n",
-           ones, zeros, held, counts[0], counts[1], counts[2], counts[3]);
+    printf("  reads against the RTL: comparator 1 %d times, 0 %d times; counts %d %d %d %d\n",
+           ones, zeros, counts[0], counts[1], counts[2], counts[3]);
     check("A4h read gives the RTL's count of the ticks", badCount == 0);
-    check("A5h read gives the RTL's comparator and control", badControl == 0);
+    check("A5h read gives the RTL's control and the comparator against 7Fh", badControl == 0);
     check("a peek gives what the read then gives", badPeek == 0);
 }
 
@@ -681,24 +679,19 @@ int main(void)
     check("a state from before the PCM loads it as reset, the 1-bit sound off",
           ok && y8960KeyclickIsOn(kc) == 0);
 
-    /* The comparator's held sample: 20h leaves 5Fh in it. 60h is above that
-    ** and reads 0; 5Fh is not and reads 1, where it would read 0 unheld. */
+    /* 11. the comparator in every setting of A5h, single buffer, all samples */
     settle();
     t = timeNow();
-    pcmWrite(1, 0x03, t + 100);
-    pcmWrite(0, 0x20, t + 200);
-    pcmWrite(1, 0x13, t + 300);
-    pcmWrite(0, 0x60, t + 400);
-    ok = y8960PcmPeekPort(pcm, 1, t + 500) == 0x13;
-    probeStateClear();
-    runTo(t + 500);
-    y8960PcmSaveState(pcm, t + 500);
-    y8960PcmReset(pcm, t + 500);
-    y8960PcmLoadState(pcm, t + 500);
-    ok &= y8960PcmPeekPort(pcm, 1, t + 500) == 0x13;
-    y8960PcmWrite(pcm, 0, 0x5F, t + 600);
-    ok &= y8960PcmPeekPort(pcm, 1, t + 700) == 0x93;
-    check("a saved state keeps the comparator's held sample", ok);
+    ok = 1;
+    for (i = 0; i < 16 * 256; i++) {
+        UInt8 control = (UInt8)((i >> 8) << 1 | 1);
+        UInt8 value   = (UInt8)i;
+        t += 100;
+        y8960PcmWrite(pcm, 1, control, t);
+        y8960PcmWrite(pcm, 0, value, t + 30);
+        ok &= y8960PcmPeekPort(pcm, 1, t + 60) == (control | (value <= 0x7F ? 0x80 : 0x00));
+    }
+    check("the comparator reads 1 for 00h-7Fh and 0 above, in every setting", ok);
 
     printf("%s\n", fails ? "FAILED" : "PASS");
     return fails ? 1 : 0;
