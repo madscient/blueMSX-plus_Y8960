@@ -33,6 +33,7 @@ Y8960 対応は upstream には存在しない、このフォーク固有の機�
 | `tests/sndtest.asm` + `make-sndtest.py` + `analyze-sndtest.py` + `run-sndtest.ps1` | SCC の音と定位、ミキサーの SCC 音量とマスター、OPM の音と音量と左右。録音した WAV を音程・レベル比・左右で判定する。16KB |
 | `tests/adpcmtest.asm` + `make-adpcmtest.py` | OPL2EX の ADPCM がサンプルを時刻どおりに終えるか。`C0h`/`C1h` を叩くので、本体の MSX-AUDIO にも使える。16KB |
 | `tests/v099test.asm` + `make-v099test.py` | ハードウェアの v0.9.5〜v0.9.9 で変わったポートの読み。System Controller、C1h、PCM_BSY、MSX-TIMER のレジスタと刻み、A2h での SSG2 と本体 PSG。特殊カートリッジに挿す。16KB |
+| `tests/v0920test.asm` + `make-v099test.py` | ハードウェアの v0.9.20 で変わったポート。`7FFFh` の bit4 と OPL2 の `C2h`/`C3h`、窓の turboR PCM（`7FE0h`/`7FE1h`）の読み・刻み・比較器・RAM バンクでの引っ込み。特殊カートリッジに挿す。16KB |
 | `tests/timer100.asm` + `make-timer100.py` | MSX-TIMER の最長のカウント（終端値 255・分解能 7）で、約 100 秒後に割り込みが来るか。VDP のフレーム割り込みを切り、フレームは状態レジスタで数える。実時間で約 2 分かかるので、ほかの試験と分けてある。特殊カートリッジに挿す。16KB |
 | `tests/run-screen.ps1` | 試験 ROM を `/hidden` で走らせ、決めた時刻に画面を撮る。構成が ROM を持つなら `-Rom` は要らない |
 | `tests/check-irq-lines.py` | 割り込みの線（`boardSetInt` のビット）を立てるファイルを全ソースから並べ、フォークのファイルの線が上流のものと重なれば終了コード 1。名前は `Board.h` の表（`BOARD_INT_*`）から読み、表にあって `Board.c` の `BOARD_INT_EACH` に無い 1 ビットの名前も 1 で報告する（上流のビルド時の検査はその名前を見ない）。上流を取り込むたびに走らせる（`../README.md` の「上流との関係」）。別の枝の木にも `--src` で向けられる |
@@ -44,7 +45,7 @@ Y8960 対応は upstream には存在しない、このフォーク固有の機�
 | `tests/opllex-state-probe.c` | OPLLEX のステートの単体試験（ヘッドレス）。ラッパーのソースを取り込む |
 | `tests/msx-timer-probe.c` + `opl2ex-host-stub.c` | MSX-TIMER の単体試験（ヘッドレス）。分解能を下げたときの終わり |
 | `tests/opllex-eg-probe.c` | OPLLEX の EG の単体試験（ヘッドレス）。SL = 0 のスロットが DR によらず頂点に留まること（Y8960 の RTL、emu2413#24） |
-| `tests/pcm-probe.c` + `pcm-host-stub.c` | turboR PCM と 1 ビット音の単体試験（ヘッドレス）。ダブルバッファと 1364 クロックの時計、ミュート、SEL、ABh のビット操作とモード設定、SSGS の 1ch との音量比、マスターだけが効くこと、ステート |
+| `tests/pcm-probe.c` + `pcm-host-stub.c` | turboR PCM と 1 ビット音の単体試験（ヘッドレス）。ダブルバッファと 1364 クロックの時計、ミュート、SEL、ABh のビット操作とモード設定、SSGS の 1ch との音量比、マスターだけが効くこと、ステート。読みと 1 ビット音の最短パルスは、RTL をクロック単位で写したモデルと突き合わせる |
 | `tests/pcmtest.asm` + `make-pcmtest.py` + `analyze-pcmtest.py` + `run-pcmtest.ps1` | turboR PCM と 1 ビット音を、エミュレータの中で SSG の 1ch と比べる。最終ミックスの録音を基本波の大きさで判定する。本体のキーボードのチャンネルを設定で切って録る。16KB |
 | `tests/MSX2+ - C-BIOS + Y8960 (whole cart)/` | Y8960 を**持たない** C-BIOS の MSX2+。`/rom1 <rom> /romtype1 Y8960` で、試験 ROM をカード一式に載せて挿す。Y8960 の試験はすべてこれで回す（ブロックごとの RomType は無い） |
 | `tests/MSX2+ - C-BIOS + MSX-AUDIO/` | Y8960 を**持たず**、本体に MSX-AUDIO（ROM 無しの Y8950）を置いた構成。`adpcmtest.rom` を素の ROM として挿し、本体の MSX-AUDIO のバックエンドを試す |
@@ -56,8 +57,9 @@ Y8960 対応は upstream には存在しない、このフォーク固有の機�
 **8 ブロックすべてに中身が入り、MSX 側から確かめられるものは確かめ終えた。**
 DCSG と、OPLLEX / OPL2EX の 2 回路目は 2026-10-16 の仕様書で消え、外してある。OPM は 2026-10-20 の仕様書で増えた。
 System Controller（識別だけ）は、ハードウェアの v0.9.9 に追随したときに足した（2026-11-04）。
-ハードウェアの v0.9.19 の turboR PCM と 1 ビット音は、上流へ出す枝 `fix/y8960-v0.9.19` にだけある（2026-12-08。上流に入ってから取り込む）。
-`pcm-probe`・`pcmtest` は、その枝の木か、取り込んだ後の木で回す。
+ハードウェアの v0.9.19 の turboR PCM と 1 ビット音は上流に入った（#212）が、この枝にはまだ取り込んでいない。
+v0.9.20・v0.9.21 への追随は、上流へ出す枝 `fix/y8960-v0.9.21` にだけある（2026-12-20）。
+`pcm-probe`・`pcmtest`・`v0920test` と `banktest` の 24 は、その枝の木か、取り込んだ後の木で回す。
 本体内蔵の `MSX2++` は別のハードウェアになるとの回答で、2026-10-17 に撤去した。
 MSX-MIXER だけは実機側が未実装で、入口（値を憶える）までで止まっている。
 
@@ -144,8 +146,23 @@ powershell -File doc/fork/y8960/tests/run-screen.ps1 -Exe <ビルド出力>/blue
 `NG` は、最初に外れた段の番号と読んだ値を出す。7 は SSGS が本体 PSG の読みを乱さないことを見る番人で、
 v0.9.9 より前の版でも OK になる。
 
-`pcmtest` は、SSG の 1ch、PCM（シングルバッファ、ダブルバッファ）、1 ビット音（ABh、AAh）、PCM（マスター 40h、SSG の音量 40h）の
-7 区間を、それぞれ約 1kHz の矩形波で鳴らす。`run-pcmtest.ps1` は、本体のキーボードのチャンネルを切った設定ファイルを置いた
+`v0920test` は 6 行を出す。どれも機械判定で、`/hidden` で回せる。`make-v099test.py` の 3 つ目の引数に渡して組む。
+本体に MSX-AUDIO と PCM の無い機種で回す（閉じたポートが FFh と読めることを見るため）。
+
+```sh
+py "doc/fork/y8960/tests/make-v099test.py" <pasmo.exe> <dir>/v0920test.rom v0920test.asm
+powershell -File doc/fork/y8960/tests/run-screen.ps1 -Exe <ビルド出力>/blueMSX+.exe -Rom <dir>/v0920test.rom -Shot <dir>/v0920test.png
+```
+
+```
+1 ENABLER 2: OK        3 PCM READ: OK             5 PCM INPUT: OK
+2 OPL2 PORT: OK        4 PCM COUNT: OK 0628       6 RAM BANK: OK
+```
+
+4 の数字は PCM の時計が 6 フレームで刻んだ回数で、60Hz の機種では 0628h か 0629h になる（1364 クロックごと）。
+
+`pcmtest` は、SSG の 1ch、PCM（シングルバッファ、ダブルバッファ）、1 ビット音（ABh、AAh）、PCM（マスター 40h、SSG の音量 40h）、
+窓（`7FE0h`）から書いた PCM、約 3.9µs のパルスの列で作った 1 ビット音の 9 区間を、それぞれ約 1kHz の矩形波で鳴らす。`run-pcmtest.ps1` は、本体のキーボードのチャンネルを切った設定ファイルを置いた
 `/rootdir` で `run-sndtest.ps1` を呼ぶ（本体の PPI も同じ書き込みでキークリックを鳴らすため）。
 
 ```sh
@@ -154,6 +171,7 @@ powershell -File doc/fork/y8960/tests/run-pcmtest.ps1 -Exe <ビルド出力>/blu
 py "doc/fork/y8960/tests/analyze-pcmtest.py" <dir>/pcmtest.wav
 ```
 
+パルスの列は、間隔が最短の保持（約 11.9µs）より短いので、一続きの High になって ABh の矩形波と同じ大きさで鳴る。
 期待する大きさは RTL（v0.9.19 の `mixier.v`）のミキサーの単位から出す。SSG の 1ch（最大・中央）が 723 × 16、PCM のフルスケールが
 255 × 64（+2.99dB）、1 ビット音が 2^14（+3.02dB）。
 
