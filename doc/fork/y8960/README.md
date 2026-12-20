@@ -46,7 +46,7 @@ Y8960 対応は upstream には存在しない、このフォーク固有の機�
 | `tests/msx-timer-probe.c` + `opl2ex-host-stub.c` | MSX-TIMER の単体試験（ヘッドレス）。分解能を下げたときの終わり |
 | `tests/opllex-eg-probe.c` | OPLLEX の EG の単体試験（ヘッドレス）。SL = 0 のスロットが DR によらず頂点に留まること（Y8960 の RTL、emu2413#24） |
 | `tests/pcm-probe.c` + `pcm-host-stub.c` | turboR PCM と 1 ビット音の単体試験（ヘッドレス）。ダブルバッファと 1368 クロックの時計、ミュート、SEL、ABh のビット操作とモード設定、SSGS の 1ch との音量比、マスターだけが効くこと、ステート。読みはクロック単位のモデルと本体の `romMapperTurboRPcm.c` に、1 ビット音の最短パルスは RTL を写したモデルに突き合わせる |
-| `tests/pcmtest.asm` + `make-pcmtest.py` + `analyze-pcmtest.py` + `run-pcmtest.ps1` | turboR PCM と 1 ビット音を、エミュレータの中で SSG の 1ch と比べる。最終ミックスの録音を基本波の大きさで判定する。本体のキーボードのチャンネルを設定で切って録る。16KB |
+| `tests/pcmtest.asm` + `make-pcmtest.py` + `analyze-pcmtest.py` + `run-pcmtest.ps1` | turboR PCM と 1 ビット音を、エミュレータの中で SSG の 1ch と比べる。最終ミックスの録音を基本波の大きさで判定する。`A5h` のミュートが 5 つの音源と 1 ビット音を止めることも見る。本体のキーボードのチャンネルを設定で切って録る。16KB |
 | `tests/MSX2+ - C-BIOS + Y8960 (whole cart)/` | Y8960 を**持たない** C-BIOS の MSX2+。`/rom1 <rom> /romtype1 Y8960` で、試験 ROM をカード一式に載せて挿す。Y8960 の試験はすべてこれで回す（ブロックごとの RomType は無い） |
 | `tests/MSX2+ - C-BIOS + MSX-AUDIO/` | Y8960 を**持たず**、本体に MSX-AUDIO（ROM 無しの Y8950）を置いた構成。`adpcmtest.rom` を素の ROM として挿し、本体の MSX-AUDIO のバックエンドを試す |
 
@@ -163,7 +163,9 @@ powershell -File doc/fork/y8960/tests/run-screen.ps1 -Exe <ビルド出力>/blue
 4 の数字は PCM の時計が 6 フレームで刻んだ回数で、60Hz の機種では 0624h 前後になる（1368 クロックごと。v0.9.21 の RTL の 1364 クロックなら 0628h）。
 
 `pcmtest` は、SSG の 1ch、PCM（シングルバッファ、ダブルバッファ）、1 ビット音（ABh、AAh）、PCM（マスター 40h、SSG の音量 40h）、
-窓（`7FE0h`）から書いた PCM、約 3.9µs のパルスの列で作った 1 ビット音の 9 区間を、それぞれ約 1kHz の矩形波で鳴らす。`run-pcmtest.ps1` は、本体のキーボードのチャンネルを切った設定ファイルを置いた
+窓（`7FE0h`）から書いた PCM、約 3.9µs のパルスの列で作った 1 ビット音の 9 区間を、それぞれ約 1kHz の矩形波で鳴らす。
+続く 5 区間は、SSG・OPLL・OPL2・OPM・SCC を 1 つずつ鳴らし、鳴らしたまま `A5h` でミュートする。音が約 0.5 秒で止まれば通る。
+`run-pcmtest.ps1` は、本体のキーボードのチャンネルを切った設定ファイルを置いた
 `/rootdir` で `run-sndtest.ps1` を呼ぶ（本体の PPI も同じ書き込みでキークリックを鳴らすため）。
 
 ```sh

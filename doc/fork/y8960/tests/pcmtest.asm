@@ -14,7 +14,11 @@
 ;
 ; The PCM and the 1-bit sound are toggled by a loop with interrupts off, so
 ; the two halves of each period take the same time. The SSG step runs the
-; same loop on A4h with the PCM muted, only to take the same time.
+; same loop on A4h with the PCM silent, only to take the same time.
+;
+; The last five steps play one block each and then mute the card through bit 1
+; of A5h, with the block still playing and the 1-bit sound toggling: only the
+; first half second of each is to be heard.
 
 CHPUT   equ     000a2h
 
@@ -24,6 +28,9 @@ VOLSSG  equ     07ff7h          ; the mixer's SSG volume, in the window
 VOLMST  equ     07ffeh          ; the mixer's master volume, in the window
 PCMW    equ     07fe0h          ; PCM sample, in the window
 PCMWC   equ     07fe1h          ; PCM control, in the window
+RAMMODE equ     04ffbh          ; b0 RAM mode
+RAMBK1  equ     04ffdh          ; BANK1 in RAM mode, 3Fh for the SCC
+SCCPAGE equ     078h            ; page of the SCC's registers in BANK1
 PCMD    equ     0a4h            ; PCM sample
 PCMC    equ     0a5h            ; PCM control: b0 double buffer, b1 sound on
 PPIC    equ     0aah            ; PPI port C, bit 7 the 1-bit sound
@@ -46,8 +53,8 @@ init:
         call    print
         ld      a, 07fh
         out     (PCMD), a
-        xor     a
-        out     (PCMC), a               ; muted
+        ld      a, 00ah                 ; on, but with SEL the PCM is silent
+        out     (PCMC), a
         call    gap
 
 ; --- A. SSG channel A: tone period 112, volume 15, its own volume and pan
@@ -56,7 +63,7 @@ init:
         call    print
         ld      hl, ssg_on
         call    ssgregs
-        ld      c, PCMD                 ; muted: this only takes the time
+        ld      c, PCMD                 ; silent: this only takes the time
         ld      h, 000h
         ld      l, 0ffh
         call    square
@@ -134,9 +141,6 @@ init:
         ld      (PCMW), a
         call    gap
 
-        xor     a
-        out     (PCMC), a
-
 ; --- I. 1-bit sound, its high halves made of pulses of 14 T-states (3.9us),
 ;     28 or 42 apart: less than the 11.9us the card keeps a pulse high, so
 ;     they run into one
@@ -144,9 +148,163 @@ init:
         call    print
         call    pulses
         call    gap
+
+; --- J to N. the mute, with one block playing on under it
+        ld      ix, mutetbl
+mu_next:
+        ld      l, (ix + 0)             ; the message
+        ld      h, (ix + 1)
+        ld      a, h
+        or      l
+        jr      z, mu_done
+        call    print
+        ld      l, (ix + 2)             ; starts the block
+        ld      h, (ix + 3)
+        call    callhl
+        call    gap
+        xor     a
+        out     (PCMC), a
+        ld      c, PPICTL
+        ld      h, 00fh
+        ld      l, 001h
+        call    square
+        ld      a, 00eh
+        out     (PPICTL), a
+        ld      l, (ix + 4)             ; stops it
+        ld      h, (ix + 5)
+        call    callhl
+        call    gap
+        ld      a, 002h
+        out     (PCMC), a
+        call    gap
+        ld      de, 6
+        add     ix, de
+        jr      mu_next
+mu_done:
         ld      hl, msg_done
         call    print
         ret
+
+callhl: jp      (hl)
+
+mutetbl:
+        dw      msg_j, ssgstart, ssgstop
+        dw      msg_k, opllstart, opllstop
+        dw      msg_l, opl2start, opl2stop
+        dw      msg_m, opmstart, opmstop
+        dw      msg_n, sccstart, sccstop
+        dw      0
+
+; Each starts or stops a steady tone on one block. Destroy AF, BC, HL
+ssgstart:
+        ld      hl, ssg_on
+        jp      ssgregs
+ssgstop:
+        ld      hl, ssg_off
+        jp      ssgregs
+opllstart:
+        ld      hl, opll_on
+        ld      c, 0f4h
+        jr      winregs
+opllstop:
+        ld      hl, opll_off
+        ld      c, 0f4h
+        jr      winregs
+opl2start:
+        ld      hl, opl2_on
+        ld      c, 0f2h
+        jr      winregs
+opl2stop:
+        ld      hl, opl2_off
+        ld      c, 0f2h
+        jr      winregs
+opmstart:
+        ld      hl, opm_on
+        ld      c, 0fbh
+        jr      winregs
+opmstop:
+        ld      hl, opm_off
+        ld      c, 0fbh
+        jr      winregs
+
+; Pairs of register and value up to FFh through the tunnel at 7F00h + C.
+; Destroys AF, B, HL
+winregs:
+        ld      b, 07fh
+wr_loop:
+        ld      a, (hl)
+        cp      0ffh
+        ret     z
+        ld      (bc), a
+        inc     hl
+        inc     c
+        ld      a, (hl)
+        ld      (bc), a
+        inc     hl
+        dec     c
+        jr      wr_loop
+
+sccstart:
+        call    sccon
+        ld      h, SCCPAGE
+        ld      l, 0
+        ld      b, 16
+sc_high:
+        ld      (hl), 07fh
+        inc     l
+        djnz    sc_high
+        ld      b, 16
+sc_low:
+        ld      (hl), 080h
+        inc     l
+        djnz    sc_low
+        ld      l, 080h                 ; period 112: 990 Hz
+        ld      (hl), 070h
+        inc     l
+        ld      (hl), 0
+        ld      l, 08ah                 ; volume
+        ld      (hl), 00fh
+        ld      l, 08fh                 ; key
+        ld      (hl), 001h
+        jr      sccoff
+sccstop:
+        call    sccon
+        ld      hl, SCCPAGE * 256 + 08fh
+        ld      (hl), 0
+sccoff:
+        ld      a, 001h
+        ld      (RAMBK1), a
+        xor     a
+        ld      (RAMMODE), a
+        ret
+sccon:
+        ld      a, 001h
+        ld      (RAMMODE), a
+        ld      a, 03fh
+        ld      (RAMBK1), a
+        ret
+
+opll_on:
+        db      030h, 010h, 010h, 080h, 020h, 019h, 0ffh
+opll_off:
+        db      020h, 009h, 0ffh
+opl2_on:
+        db      020h, 021h, 023h, 021h, 040h, 01fh, 043h, 000h
+        db      060h, 0f0h, 063h, 0f0h, 080h, 00fh, 083h, 00fh
+        db      0c0h, 000h, 0a0h, 080h, 0b0h, 031h, 0ffh
+opl2_off:
+        db      0b0h, 011h, 0ffh
+opm_on:
+        db      020h, 0c7h, 028h, 04ah, 030h, 000h, 038h, 000h
+        db      040h, 001h, 048h, 001h, 050h, 001h, 058h, 001h
+        db      060h, 07fh, 068h, 07fh, 070h, 07fh, 078h, 010h
+        db      080h, 01fh, 088h, 01fh, 090h, 01fh, 098h, 01fh
+        db      0a0h, 000h, 0a8h, 000h, 0b0h, 000h, 0b8h, 000h
+        db      0c0h, 000h, 0c8h, 000h, 0d0h, 000h, 0d8h, 000h
+        db      0e0h, 00fh, 0e8h, 00fh, 0f0h, 00fh, 0f8h, 00fh
+        db      008h, 078h, 0ffh
+opm_off:
+        db      008h, 000h, 0ffh
 
 ; The PCM between 00h and FFh, then back to 7Fh. Destroys AF, BC, DE, HL
 pcmsquare:
@@ -289,5 +447,15 @@ msg_h:
         db      "H PCM 7FE0H: AS B", 13, 10, 0
 msg_i:
         db      "I 1-BIT SHORT PULSES: AS D", 13, 10, 0
+msg_j:
+        db      "J SSG, THEN MUTE", 13, 10, 0
+msg_k:
+        db      "K OPLL, THEN MUTE", 13, 10, 0
+msg_l:
+        db      "L OPL2, THEN MUTE", 13, 10, 0
+msg_m:
+        db      "M OPM, THEN MUTE", 13, 10, 0
+msg_n:
+        db      "N SCC, THEN MUTE", 13, 10, 0
 msg_done:
         db      "DONE", 13, 10, 0

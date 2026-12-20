@@ -30,6 +30,11 @@ STEPS = [
     ("G", "PCM, the SSG's volume 40h"),
     ("H", "PCM, through 7FE0h"),
     ("I", "1-bit sound, short pulses"),
+    ("J", "SSG, then the mute"),
+    ("K", "OPLL, then the mute"),
+    ("L", "OPL2, then the mute"),
+    ("M", "OPM, then the mute"),
+    ("N", "SCC, then the mute"),
 ]
 
 PCM_DB = 20 * math.log10(16320 / 11568)
@@ -50,7 +55,8 @@ def read(path):
 
 
 def bursts(rate, x):
-    """Spans louder than a tenth of the loudest 10ms, at least 0.2 s long."""
+    """Spans louder than a twentieth of the loudest 10ms, at least 0.2 s long.
+    The OPLL's tone is about a tenth of the 1-bit sound's."""
     n = rate // 100
     rms = []
     for i in range(0, len(x) - n, n):
@@ -60,9 +66,9 @@ def bursts(rate, x):
     top = max(rms) if rms else 0
     found, start = [], None
     for i, r in enumerate(rms + [0]):
-        if r > top / 10 and start is None:
+        if r > top / 20 and start is None:
             start = i
-        elif r <= top / 10 and start is not None:
+        elif r <= top / 20 and start is not None:
             if (i - start) * n >= rate // 5:
                 found.append((start * n, i * n))
             start = None
@@ -131,6 +137,10 @@ def main():
     check("G: the SSG's volume leaves the PCM alone", abs(level["G"] - level["B"]) < 0.2)
     check("H: 7FE0h as loud as A4h", abs(level["H"] - level["B"]) < 0.2)
     check("I: short pulses run into one, as loud as D", abs(level["I"] - level["D"]) < 0.2)
+    # The block plays on for 0.5 s more under the mute, with the 1-bit sound.
+    for (name, what), (a, b) in list(zip(STEPS, found))[9:]:
+        check("%s: %s stops it at about 0.5 s (%.2f s)" % (name, what, (b - a) / rate),
+              0.3 < (b - a) / rate < 0.55)
 
     print("PASS" if not fails else "FAILED")
     return 1 if fails else 0
