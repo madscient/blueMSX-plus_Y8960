@@ -87,6 +87,7 @@ void langInitChineseTraditional(LanguageStrings* ls)
     ls->errorUnknownFileType    = "無法開啟檔案：檔案類型不明。";
     ls->errorCartV9968WithV9990 = "V9968 卡匣無法與 GFX9000 或 Video9000 同時插入，因為兩者都會接管畫面。請先取出另一個卡匣。";
     ls->errorCartTwice          = "%s 卡匣無法同時插入兩個插槽，因為兩者會使用相同的 I/O 埠。請先取出另一個卡匣。";
+    ls->errorCartTwiceEthernet  = "%s 卡匣無法同時插入兩個插槽，因為兩者會使用同一個乙太網路介面。請先取出另一個卡匣。";
     ls->errorCartBuiltIn        = "此機型已內建 %s，因此無法作為卡匣插入。";
     ls->errorCartBuiltInRemoved = "此機型已內建 %s，因此已移除該卡匣。";
     ls->errorDirDiskTooLarge    = "%d 個檔案無法放入磁碟，已被排除。";
@@ -136,6 +137,9 @@ void langInitChineseTraditional(LanguageStrings* ls)
     ls->infoRecorderComplete    = "視訊檔案已儲存：\n  %s";
     ls->infoToastSaved          = "已儲存：%s";
     ls->infoToastAlreadyRecording   = "已在錄製中";
+    ls->errorRecorderStopped        = "錄影因錯誤而停止";
+    ls->infoRecorderNothingSaved    = "未錄製到任何內容，因此未儲存檔案。";
+    ls->errorRecorderStillSaving    = "視訊錄製仍在儲存中，因此無法將回放轉換為視訊。";
     ls->infoToastMouseConnected    = "PC 滑鼠已連接到 MSX";
     ls->infoToastMouseDisconnected = "PC 滑鼠已從 MSX 中斷連接";
     ls->propControlsMouseSens      = "靈敏度:";
@@ -163,6 +167,9 @@ void langInitChineseTraditional(LanguageStrings* ls)
     ls->propCaptureAutoName         = "自動命名檔案";
     ls->propCapturePromptName       = "提示輸入檔名";
     ls->propCaptureShowToast        = "錄製完成時顯示通知";
+    ls->propCaptureSpeed            = "變更模擬速度時：";
+    ls->propCaptureSpeedShown       = "按顯示的速度錄製";
+    ls->propCaptureSpeedNormal      = "錄製為正常速度影片";
 
 
     //----------------------
@@ -206,7 +213,7 @@ void langInitChineseTraditional(LanguageStrings* ls)
     ls->menuCartExternalRam     = "外部 RAM";
     ls->menuCartEseRam          = "Ese-RAM";             // New in 2.7
     ls->menuCartEseSCC          = "Ese-SCC";             // New in 2.7
-    ls->menuCartMegaFlashRom    = "Mega Flash ROM";      // New in 2.7
+    ls->menuCartMegaFlashRom    = "MegaFlashROM";      // New in 2.7
     ls->menuCartFlashCart       = "快閃卡帶";
     ls->menuCartSound           = "音源卡帶";
     ls->menuCartVdp             = "VDP 卡帶";
@@ -266,6 +273,7 @@ void langInitChineseTraditional(LanguageStrings* ls)
     ls->menuVideoInBitmap       = "點陣圖檔";                        
     
     ls->menuEthInterface        = "Ethernet"; 
+    ls->menuEthAcceptOthers     = "接受來自其他裝置的連線";
 
     ls->menuHelpHelp            = "說明主題";
     ls->menuHelpAbout           = "關於 blueMSX+";
@@ -300,6 +308,7 @@ void langInitChineseTraditional(LanguageStrings* ls)
     ls->menuToolsCtrlEditor     = "控制器 / 鍵盤編輯器"; 
     ls->menuToolsMixer          = "混合器";
     ls->menuToolsMixerDetailed  = "詳細混合器";
+    ls->menuToolsAudioViewer    = "音訊檢視器";
     ls->menuToolsVdpViewer      = "VDP 檢視器";
     ls->menuToolsControlDeck    = "模擬控制列";
     ls->menuToolsLoadMemory     = "載入記憶體";
@@ -375,6 +384,8 @@ void langInitChineseTraditional(LanguageStrings* ls)
     ls->activityVerbRunUntilStop = "執行至停止";
     ls->activityVerbBreakClearAll = "清除所有中斷點";
     ls->activityVerbScreenText = "讀取螢幕文字";
+    ls->activityVerbSnapshotDelete = "刪除快照";
+    ls->activityVerbMemorySave = "儲存記憶體";
     ls->menuToolsDebugger       = "偵錯工具";               
     ls->menuToolsTrainer        = "訓練器";                
     ls->menuToolsTraceLogger    = "追蹤記錄器";           
@@ -451,6 +462,7 @@ void langInitChineseTraditional(LanguageStrings* ls)
     ls->dlgPhysDriveInUse       = "該磁碟機正由 Windows 或其他程式使用。請關閉正在使用它的檔案與視窗，然後再試一次。";
     ls->dlgPhysDriveFailed      = "無法開啟該磁碟機。";
     ls->infoRewindNoMedium      = "已插入實體磁碟機時，或 MSX 對目錄的變更尚未寫入時，無法回退模擬。";
+    ls->infoRewindNoNetwork     = "正在使用網路時或剛使用網路後，無法回退模擬。";
 
     ls->dlgAboutTitle           = "blueMSX+ - 關於";
 
@@ -618,6 +630,12 @@ void langInitChineseTraditional(LanguageStrings* ls)
 
     ls->propThemeGB             = "佈景主題 ";
     ls->propTheme               = "佈景主題:";
+    ls->propThemeNone           = "無 (僅顯示視窗)";
+    ls->propMenuBar             = "選單列:";
+    ls->propMenuBarAlways       = "一律顯示";
+    ls->propMenuBarHover        = "滑鼠指標位於頂端邊緣時顯示";
+    ls->propMenuBarHidden       = "隱藏";
+    ls->sysMenuShowMenuBar      = "顯示選單列";
 
     ls->propCdromGB             = "CD-ROM ";         // New in 2.7
     ls->propCdromMethod         = "Access Method:";  // New in 2.7
@@ -861,6 +879,7 @@ void langInitChineseTraditional(LanguageStrings* ls)
     ls->shortcutY8950BackendCycle  = "切換 MSX-AUDIO 音訊後端";
     ls->shortcutSizeMinimized   = "最小化視窗";
     ls->shortcutToggleFullscren = "切換全螢幕";
+    ls->shortcutMenuBarToggle   = "顯示/隱藏選單列";
     ls->shortcutVolumeIncrease  = "增大音量";
     ls->shortcutVolumeDecrease  = "減小音量";
     ls->shortcutVolumeMute      = "靜音音量";

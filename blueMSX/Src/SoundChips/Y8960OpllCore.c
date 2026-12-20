@@ -796,7 +796,11 @@ static INLINE void calc_envelope(Y8960OPLL_SLOT *slot, Y8960OPLL_SLOT *buddy, ui
       }
     }
   } else {
-    if (slot->eg_rate_h > 0 && (eg_counter & mask) == 0) {
+    // The Y8960 RTL (IKAOPLL) adds no decay step while the level sits at SL. The DECAY to SUSTAIN check below
+    // comes after this step, so without the condition the first cycle in DECAY would still step by DR, and
+    // SL = 0 with a fast DR would hold 1-2 steps below the peak. emu2413 v1.7.1 has the same condition.
+    if (slot->eg_rate_h > 0 && (eg_counter & mask) == 0 &&
+        !(slot->eg_state == DECAY && (slot->eg_out >> 3) == slot->patch->SL)) {
       slot->eg_out = min(EG_MUTE, slot->eg_out + lookup_decay_step(slot, eg_counter));
     }
   }
@@ -1515,12 +1519,13 @@ void Y8960OPLL_resetPatch(Y8960OPLL *opll) {
 }
 
 /* output phase of the rate converter: round(dn * SINC_RESO), where dn = (inp_step - out_time) / inp_step
-   (or 0 if out_time is 0) is the position of the output sample between the last two input samples.
+   (or 1 if out_time is 0) is the position of the output sample between the last two input samples.
    It is derived from out_time every time, so that it never drifts. */
 static INLINE uint32_t get_conv_phase(Y8960OPLL *opll) {
   uint32_t d = opll->out_time ? opll->inp_step - opll->out_time : 0;
   /* dn in 0.32 fixed point */
   uint32_t dn = (uint32_t)(((uint64_t)d * opll->inp_recip) >> (opll->inp_shift - 32));
+  if (!opll->out_time) return SINC_RESO;
   return (uint32_t)(((uint64_t)dn + (1u << (31 - SINC_RESO_BITS))) >> (32 - SINC_RESO_BITS));
 }
 

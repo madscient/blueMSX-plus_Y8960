@@ -87,6 +87,7 @@ void langInitGerman(LanguageStrings* ls)
     ls->errorUnknownFileType     = "Die Datei kann nicht geöffnet werden: unbekannter Dateityp.";
     ls->errorCartV9968WithV9990 = "Die V9968-Cartridge kann nicht zusammen mit einer GFX9000 oder Video9000 eingesteckt werden, da beide die Bildausgabe übernehmen. Entfernen Sie zuerst die andere Cartridge.";
     ls->errorCartTwice          = "Die %s-Cartridge kann nicht in beide Steckplätze gleichzeitig eingesteckt werden, da beide dieselben I/O-Ports belegen würden. Entfernen Sie zuerst die andere Cartridge.";
+    ls->errorCartTwiceEthernet  = "Die %s-Cartridge kann nicht in beide Steckplätze gleichzeitig eingesteckt werden, da beide dieselbe Ethernet-Schnittstelle belegen würden. Entfernen Sie zuerst die andere Cartridge.";
     ls->errorCartBuiltIn        = "Dieses Gerät hat %s eingebaut; es kann nicht als Cartridge eingesteckt werden.";
     ls->errorCartBuiltInRemoved = "Dieses Gerät hat %s eingebaut; die Cartridge wurde entfernt.";
     ls->errorDirDiskTooLarge    = "%d Datei(en) passten nicht auf die Disk und wurden ausgelassen.";
@@ -136,6 +137,9 @@ void langInitGerman(LanguageStrings* ls)
     ls->infoRecorderComplete     = "Videodatei gespeichert:\n  %s";
     ls->infoToastSaved           = "Gespeichert: %s";
     ls->infoToastAlreadyRecording   = "Aufnahme läuft bereits";
+    ls->errorRecorderStopped        = "Videoaufnahme wegen eines Fehlers beendet";
+    ls->infoRecorderNothingSaved    = "Es wurde nichts aufgenommen, daher wurde keine Datei gespeichert.";
+    ls->errorRecorderStillSaving    = "Die Videoaufnahme wird noch gespeichert, daher konnte das Replay nicht als Video gerendert werden.";
     ls->infoToastMouseConnected    = "PC-Maus mit MSX verbunden";
     ls->infoToastMouseDisconnected = "PC-Maus vom MSX getrennt";
     ls->propControlsMouseSens      = "Empfindlichkeit:";
@@ -163,6 +167,9 @@ void langInitGerman(LanguageStrings* ls)
     ls->propCaptureAutoName         = "Dateiname automatisch";
     ls->propCapturePromptName       = "Nach Dateinamen fragen";
     ls->propCaptureShowToast        = "Hinweis nach Aufnahme anzeigen";
+    ls->propCaptureSpeed            = "Bei geändertem Tempo:";
+    ls->propCaptureSpeedShown       = "Wie gezeigt aufnehmen";
+    ls->propCaptureSpeedNormal      = "In Normaltempo aufnehmen";
 
 
     //----------------------
@@ -266,6 +273,7 @@ void langInitGerman(LanguageStrings* ls)
     ls->menuVideoInBitmap        = "Bitmap-File";                        
     
     ls->menuEthInterface         = "Ethernet"; // New in 2.6
+    ls->menuEthAcceptOthers      = "Verbindungen von anderen Geräten annehmen";
 
     ls->menuHelpHelp             = "Hilfethemen";
     ls->menuHelpAbout            = "Über blueMSX+";
@@ -300,6 +308,7 @@ void langInitGerman(LanguageStrings* ls)
     ls->menuToolsCtrlEditor      = "Controllers / Keyboard-Editor"; // New in 2.6
     ls->menuToolsMixer           = "Audio-Mixer";
     ls->menuToolsMixerDetailed   = "Detaillierter Mixer";
+    ls->menuToolsAudioViewer     = "Audio-Viewer";
     ls->menuToolsVdpViewer       = "VDP-Viewer";
     ls->menuToolsControlDeck     = "Emulationssteuerung";
     ls->menuToolsLoadMemory      = "Laden Speicher";
@@ -375,6 +384,8 @@ void langInitGerman(LanguageStrings* ls)
     ls->activityVerbRunUntilStop = "bis Stopp ausführen";
     ls->activityVerbBreakClearAll = "alle Breakpoints entfernen";
     ls->activityVerbScreenText = "Bildschirmtext lesen";
+    ls->activityVerbSnapshotDelete = "Snapshot löschen";
+    ls->activityVerbMemorySave = "Speicher sichern";
     ls->menuToolsDebugger        = "Debugger";               
     ls->menuToolsTrainer         = "Trainer";                
     ls->menuToolsTraceLogger     = "Trace Logger";           
@@ -451,6 +462,7 @@ void langInitGerman(LanguageStrings* ls)
     ls->dlgPhysDriveInUse       = "Das Laufwerk wird von Windows oder einem anderen Programm verwendet. Schließen Sie die Dateien und Fenster, die es verwenden, und versuchen Sie es erneut.";
     ls->dlgPhysDriveFailed      = "Das Laufwerk konnte nicht geöffnet werden.";
     ls->infoRewindNoMedium      = "Zurückspulen ist nicht verfügbar, solange ein physisches Laufwerk eingefügt ist oder Änderungen des MSX an einem Directory noch nicht in das Directory geschrieben sind.";
+    ls->infoRewindNoNetwork     = "Zurückspulen ist nicht verfügbar, während das Netzwerk verwendet wird oder kurz danach.";
 
     ls->dlgAboutTitle            = "Über blueMSX+";
 
@@ -581,7 +593,7 @@ void langInitGerman(LanguageStrings* ls)
     ls->enumOpllFilterCustom     = "Benutzerd.";
     ls->propSndMsxMusic          = " MSX-MUSIC";
     ls->propSndMsxAudio          = " MSX-AUDIO";
-    ls->propSndMoonsound         = " Moonsound";
+    ls->propSndMoonsound         = " MoonSound";
     ls->propSndMt32ToGm          = " Bilde MT-32 Instrumente auf General MIDI ab"; // " Map MT-32 instruments to General MIDI";
 
     ls->propPortsLptGB           = "Paralleler Port ";
@@ -618,6 +630,12 @@ void langInitGerman(LanguageStrings* ls)
 
     ls->propThemeGB              = "Theme ";
     ls->propTheme                = "Theme:";
+    ls->propThemeNone            = "Kein Theme (nur Fenster)";
+    ls->propMenuBar              = "Menüleiste:";
+    ls->propMenuBarAlways        = "Immer sichtbar";
+    ls->propMenuBarHover         = "Bei Zeiger am oberen Rand sichtbar";
+    ls->propMenuBarHidden        = "Ausgeblendet";
+    ls->sysMenuShowMenuBar       = "Menüleiste anzeigen";
 
     ls->propCdromGB              = "CDROM ";            // New in 2.7
     ls->propCdromMethod          = "Zugriffsmethode:";  // New in 2.7 -- "Access Method:";
@@ -860,6 +878,7 @@ void langInitGerman(LanguageStrings* ls)
     ls->shortcutYm2413BackendCycle = "MSX-MUSIC Audio-Backend wechseln";
     ls->shortcutY8950BackendCycle  = "MSX-AUDIO Audio-Backend wechseln";
     ls->shortcutToggleFullscren    = "Bildschirmgröße umschalten";
+    ls->shortcutMenuBarToggle      = "Menüleiste anzeigen/ausblenden";
     ls->shortcutSizeMinimized      = "Fenster minimieren";
     ls->shortcutVolumeIncrease     = "Lautstärke erhöhen";
     ls->shortcutVolumeDecrease     = "Lautstärke vermindern";

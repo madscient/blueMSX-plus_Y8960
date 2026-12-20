@@ -87,6 +87,7 @@ void langInitCatalan(LanguageStrings* ls)
     ls->errorUnknownFileType    = "No es pot obrir el fitxer: el tipus de fitxer és desconegut.";
     ls->errorCartV9968WithV9990 = "El cartutx V9968 no es pot inserir alhora que un GFX9000 o un Video9000, ja que tots dos prenen el control de la pantalla. Traieu primer l'altre cartutx.";
     ls->errorCartTwice          = "El cartutx %s no es pot inserir a les dues ranures alhora, ja que tots dos farien servir els mateixos ports d'E/S. Traieu primer l'altre cartutx.";
+    ls->errorCartTwiceEthernet  = "El cartutx %s no es pot inserir a les dues ranures alhora, ja que tots dos farien servir la mateixa interfície Ethernet. Traieu primer l'altre cartutx.";
     ls->errorCartBuiltIn        = "Aquesta màquina té %s integrat; no es pot inserir com a cartutx.";
     ls->errorCartBuiltInRemoved = "Aquesta màquina té %s integrat; s'ha tret el cartutx.";
     ls->errorDirDiskTooLarge    = "%d fitxer(s) no han cabut al disc i s'han omès.";
@@ -136,6 +137,9 @@ void langInitCatalan(LanguageStrings* ls)
     ls->infoRecorderComplete    = "Fitxer de vídeo desat:\n  %s";
     ls->infoToastSaved          = "Desat: %s";
     ls->infoToastAlreadyRecording   = "Ja s'està gravant";
+    ls->errorRecorderStopped        = "La gravació de vídeo s'ha aturat per un error";
+    ls->infoRecorderNothingSaved    = "No s'ha gravat res, així que no s'ha desat cap fitxer.";
+    ls->errorRecorderStillSaving    = "La gravació de vídeo encara s'està desant, així que no s'ha pogut renderitzar la repetició a vídeo.";
     ls->infoToastMouseConnected    = "Ratolí PC connectat a l'MSX";
     ls->infoToastMouseDisconnected = "Ratolí PC desconnectat de l'MSX";
     ls->propControlsMouseSens      = "Sensibilitat:";
@@ -163,6 +167,9 @@ void langInitCatalan(LanguageStrings* ls)
     ls->propCaptureAutoName         = "Nom fitxer automàtic";
     ls->propCapturePromptName       = "Demana el nom del fitxer";
     ls->propCaptureShowToast        = "Mostra un avís en finalitzar la captura";
+    ls->propCaptureSpeed            = "Velocitat d'emulació canviada:";
+    ls->propCaptureSpeedShown       = "Enregistra a la velocitat vista";
+    ls->propCaptureSpeedNormal      = "Enregistra a velocitat normal";
 
 
     //----------------------
@@ -206,7 +213,7 @@ void langInitCatalan(LanguageStrings* ls)
     ls->menuCartExternalRam     = "RAM externa";
     ls->menuCartEseRam          = "Ese-RAM";             // New in 2.7
     ls->menuCartEseSCC          = "Ese-SCC";             // New in 2.7
-    ls->menuCartMegaFlashRom    = "Mega Flash ROM";      // New in 2.7
+    ls->menuCartMegaFlashRom    = "MegaFlashROM";      // New in 2.7
     ls->menuCartFlashCart       = "Cartutxos Flash";
     ls->menuCartSound           = "Cartutxos de so";
     ls->menuCartVdp             = "Cartutxos VDP";
@@ -266,6 +273,7 @@ void langInitCatalan(LanguageStrings* ls)
     ls->menuVideoInBitmap       = "Fitxer de mapa de bits";
     
     ls->menuEthInterface        = "Interfície Ethernet"; 
+    ls->menuEthAcceptOthers     = "Accepta connexions d'altres dispositius";
 
     ls->menuHelpHelp            = "Temes d'ajuda";
     ls->menuHelpAbout           = "Al voltant de blueMSX+";
@@ -300,6 +308,7 @@ void langInitCatalan(LanguageStrings* ls)
     ls->menuToolsCtrlEditor     = "Controladors / editor de teclat"; 
     ls->menuToolsMixer          = "Mesclador";
     ls->menuToolsMixerDetailed  = "Mesclador detallat";
+    ls->menuToolsAudioViewer    = "Visor d'àudio";
     ls->menuToolsVdpViewer      = "Visor VDP";
     ls->menuToolsControlDeck    = "Controls d'emulació";
     ls->menuToolsLoadMemory     = "Carrega de memòria";
@@ -375,6 +384,8 @@ void langInitCatalan(LanguageStrings* ls)
     ls->activityVerbRunUntilStop = "executa fins aturar-se";
     ls->activityVerbBreakClearAll = "treu tots els punts d'interrupció";
     ls->activityVerbScreenText = "llegeix text de pantalla";
+    ls->activityVerbSnapshotDelete = "esborra instantània";
+    ls->activityVerbMemorySave = "desa memòria";
     ls->menuToolsDebugger       = "Debugger";               
     ls->menuToolsTrainer        = "Trainer";                
     ls->menuToolsTraceLogger    = "Trace Logger";           
@@ -451,6 +462,7 @@ void langInitCatalan(LanguageStrings* ls)
     ls->dlgPhysDriveInUse       = "Windows o un altre programa està fent servir la unitat. Tanqueu els fitxers i les finestres que la fan servir i torneu-ho a provar.";
     ls->dlgPhysDriveFailed      = "No s'ha pogut obrir la unitat.";
     ls->infoRewindNoMedium      = "No es pot rebobinar mentre hi ha inserida una unitat física o mentre els canvis que l'MSX ha fet en un directori encara no s'hi han escrit.";
+    ls->infoRewindNoNetwork     = "No es pot rebobinar mentre s'utilitza la xarxa o just després d'haver-la utilitzat.";
 
     ls->dlgAboutTitle           = "blueMSX+ - Al voltant de";
 
@@ -581,7 +593,7 @@ void langInitCatalan(LanguageStrings* ls)
     ls->enumOpllFilterCustom    = "Personalitzat";
     ls->propSndMsxMusic         = " MSX-MUSIC";
     ls->propSndMsxAudio         = " MSX-AUDIO";
-    ls->propSndMoonsound        = " Moonsound";
+    ls->propSndMoonsound        = " MoonSound";
     ls->propSndMt32ToGm         = " Mapeja MT-32 instruments a General MIDI";
 
     ls->propPortsLptGB          = "Port paral·lel ";
@@ -618,6 +630,12 @@ void langInitCatalan(LanguageStrings* ls)
 
     ls->propThemeGB             = "Tema ";
     ls->propTheme               = "Tema:";
+    ls->propThemeNone           = "Cap (només la finestra)";
+    ls->propMenuBar             = "Barra de menús:";
+    ls->propMenuBarAlways       = "Sempre visible";
+    ls->propMenuBarHover        = "Visible amb el punter a la vora superior";
+    ls->propMenuBarHidden       = "Amagada";
+    ls->sysMenuShowMenuBar      = "Mostra la barra de menús";
 
     ls->propCdromGB             = "CD-ROM ";         // New in 2.7
     ls->propCdromMethod         = "Mètode d'accés:";  // New in 2.7
@@ -861,6 +879,7 @@ void langInitCatalan(LanguageStrings* ls)
     ls->shortcutY8950BackendCycle  = "Canvia el backend MSX-AUDIO";
     ls->shortcutSizeMinimized   = "Minimitza la finestra";
     ls->shortcutToggleFullscren = "Commuta la pantalla completa";
+    ls->shortcutMenuBarToggle   = "Mostra/amaga la barra de menús";
     ls->shortcutVolumeIncrease  = "Augmenta el volum";
     ls->shortcutVolumeDecrease  = "Redueix el volum";
     ls->shortcutVolumeMute      = "Silencia el so";

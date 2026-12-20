@@ -43,6 +43,7 @@
 #include "Actions.h"
 #include "StrcmpNoCase.h"
 #include "AppConfig.h"
+#include "ArchDialog.h"
 #include "ArchFile.h"
 #include "SaveState.h"
 #include "GameReader.h"
@@ -433,18 +434,22 @@ static const CmdLineOption cmdLineOptions[] = {
     { "machine",       "<name>",  "Machine to boot; see /listmachines",
       "Override a setting for this run only. Not written to the settings\r\n"
       "  file unless you save the settings from the settings dialog:"                 },
-    { "theme",         "<name>",  "Theme to start with; see /listthemes"             },
+    { "theme",         "<name>",  "Theme to start with; see /listthemes (None: the screen only)" },
     { "language",      "<name>",  "Language to start with"                           },
     { "fullscreen",    NULL,      "Start in full screen"                             },
     { "nofullscreen",  NULL,      "Start windowed, overriding the settings file"     },
     { "windowsize",    "<1-8>",   "Window scale to start at"                         },
     { "windowpos",     "<x,y>",   "Position of the top left corner of the window"    },
+    { "menu",          "<always|hover|hidden>",
+                                  "Menu bar of the None theme in a window"           },
     { "speed",         "<pct>",   "Emulation speed, 10 to 1000 percent of normal"    },
     { "vdpspeed",      "<pct>",   "VDP command engine timing, 0 to 100 percent"      },
     { "mute",          NULL,      "Start with the sound muted"                       },
     { "hidden",        NULL,      "Run without a window, sound or dialogs"           },
-    { "msxmusic",      "<on|off>","Enable or disable MSX-Music (YM2413)"             },
-    { "msxaudio",      "<on|off>","Enable or disable MSX-Audio (Y8950)"              },
+    { "topmost",       NULL,      "Keep the window above other windows"              },
+    { "title",         "<text>",  "Window caption to show instead of the usual one"  },
+    { "msxmusic",      "<on|off>","Enable or disable MSX-MUSIC (YM2413)"             },
+    { "msxaudio",      "<on|off>","Enable or disable MSX-AUDIO (Y8950)"              },
     { "moonsound",     "<on|off>","Enable or disable MoonSound (OPL4)"               },
     { "agentcontrol",  "<off|read|full>",
                                   "Let a debugging tool connect over the local socket" },
@@ -658,6 +663,16 @@ static int argError(const char* option, const char* reason, const char* detail) 
     return 0;
 }
 
+/* A refusal insertCartridge has already told the user about is not told again;
+** the empty message only ends the run. */
+static int cartError(const char* option, const char* path) {
+    if (launchFileAnswered()) {
+        cmdLineError[0] = 0;
+        return 0;
+    }
+    return argError(option, "cannot insert", path);
+}
+
 const char* emuCommandLineGetError(void) {
     return cmdLineError;
 }
@@ -856,6 +871,41 @@ static int chipArgument(char* cmdLine, const char* name, int* field) {
     return 1;
 }
 
+static int menuBarArgument(char* cmdLine, Properties* properties) {
+    char* argument = emuCheckValueArgument(cmdLine, "menu");
+
+    if (argument == NULL) {
+        if (emuCheckFlagArgument(cmdLine, "menu")) {
+            return settingError("menu", "needs always, hover or hidden");
+        }
+        return 1;
+    }
+
+    if (strcmpnocase(argument, "always") == 0) {
+        emuCommandLineOverrideInt(&properties->settings.menuBarMode, P_MENUBAR_ALWAYS);
+    }
+    else if (strcmpnocase(argument, "hover") == 0) {
+        emuCommandLineOverrideInt(&properties->settings.menuBarMode, P_MENUBAR_HOVER);
+    }
+    else if (strcmpnocase(argument, "hidden") == 0) {
+        emuCommandLineOverrideInt(&properties->settings.menuBarMode, P_MENUBAR_HIDDEN);
+    }
+    else {
+        return settingError("menu", "wants always, hover or hidden");
+    }
+    return 1;
+}
+
+/* Only checked here; the window reads the text once it is created. */
+static int titleArgument(char* cmdLine) {
+    char* argument = emuCheckValueArgument(cmdLine, "title");
+
+    if (emuCheckFlagArgument(cmdLine, "title") && (argument == NULL || argument[0] == 0)) {
+        return settingError("title", "needs a text");
+    }
+    return 1;
+}
+
 static int agentControlArgument(char* cmdLine, Properties* properties) {
     char* argument = emuCheckValueArgument(cmdLine, "agentcontrol");
 
@@ -995,6 +1045,12 @@ int emuCheckSettingArguments(Properties* properties, char* cmdLine) {
     if (!windowPosArgument(cmdLine, properties)) {
         return 0;
     }
+    if (!menuBarArgument(cmdLine, properties)) {
+        return 0;
+    }
+    if (!titleArgument(cmdLine)) {
+        return 0;
+    }
     if (!agentControlArgument(cmdLine, properties)) {
         return 0;
     }
@@ -1054,6 +1110,7 @@ static int checkWriteBack(const char* option, const char* mediaOption, int given
 
 static int launchBareFile(Properties* properties, char* fileName) {
     int i;
+    int launched;
 
     if (*fileName == '\"') fileName++;
     if (*fileName == 0) {
@@ -1083,8 +1140,10 @@ static int launchBareFile(Properties* properties, char* fileName) {
     }
 
     /* Only a plain refusal is reported: -1 means the user was asked and
-    ** declined, and saying so again over the dialog would read as a fault. */
-    if (tryLaunchUnknownFile(properties, fileName, 1) == 0) {
+    ** declined, and saying so again over the dialog would read as a fault.
+    ** An unattended run asks no one, so its -1 is a refusal already reported. */
+    launched = tryLaunchUnknownFile(properties, fileName, 1);
+    if (launched == 0 || (launched < 0 && archUnattended())) {
         return argError(NULL, "Cannot open:", fileName);
     }
 
@@ -1437,6 +1496,10 @@ static int emuStartWithArguments(Properties* properties, char* commandLine, char
         if (opt->value != NULL && extractToken(cmdLine, ++i) == NULL) {
             return argError(option, "needs a value", NULL);
         }
+        /* A line that has to quit by itself needs a machine to count frames on. */
+        if (strcmp(opt->name, "exitafter") == 0) {
+            startEmu = 1;
+        }
     }
 
     /* Only the settled values are meaningful: one of these can be written
@@ -1522,8 +1585,8 @@ static int emuStartWithArguments(Properties* properties, char* commandLine, char
         if (twin1 != CART_TWIN_NONE || twin2 != CART_TWIN_NONE) {
             CartTwin twin = twin1 != CART_TWIN_NONE ? twin1 : twin2;
             char text[1024];
-            snprintf(text, sizeof(text), twin == CART_TWIN_BUILT_IN ? langErrorCartBuiltIn() : langErrorCartTwice(),
-                     romTypeToString(twin1 != CART_TWIN_NONE ? romType1 : romType2));
+            RomType romType = twin1 != CART_TWIN_NONE ? romType1 : romType2;
+            snprintf(text, sizeof(text), romTypeListCartTwinText(romType, twin), romTypeToString(romType));
             return argError(twin1 != CART_TWIN_NONE ? (specialType1 != ROM_UNKNOWN ? "/special1" : "/romtype1")
                                                     : (specialType2 != ROM_UNKNOWN ? "/special2" : "/romtype2"), text, NULL);
         }
@@ -1577,8 +1640,11 @@ static int emuStartWithArguments(Properties* properties, char* commandLine, char
         }
     }
 
-    if (strlen(rom1)  && !insertCartridge(properties, 0, rom1, *rom1zip ? rom1zip : NULL, romType1, -1)) return argError("/rom1", "cannot insert", rom1);
-    if (strlen(rom2)  && !insertCartridge(properties, 1, rom2, *rom2zip ? rom2zip : NULL, romType2, -1)) return argError("/rom2", "cannot insert", rom2);
+    /* A cartridge is judged against the machine that will run it. */
+    overrideMachineName(properties, machineName);
+
+    if (strlen(rom1)  && !insertCartridge(properties, 0, rom1, *rom1zip ? rom1zip : NULL, romType1, -1)) return cartError("/rom1", rom1);
+    if (strlen(rom2)  && !insertCartridge(properties, 1, rom2, *rom2zip ? rom2zip : NULL, romType2, -1)) return cartError("/rom2", rom2);
     if (dirA && !prepareDirDrive(properties, 0, diskA, formatA)) return argError("/diskA", "cannot read the directory:", diskA);
     if (dirB && !prepareDirDrive(properties, 1, diskB, formatB)) return argError("/diskB", "cannot read the directory:", diskB);
     if (dirP && !prepareDirDrive(properties, diskGetHdDriveId(0, 0), hd1, formatP)) return argError("/hd1", "cannot read the directory:", hd1);
@@ -1597,7 +1663,6 @@ static int emuStartWithArguments(Properties* properties, char* commandLine, char
     actionDirSetUnattendedWrite(diskGetHdDriveId(0, 1), writeS);
     if (strlen(cas)   && !insertCassette(properties, 0, cas, *caszip ? caszip : NULL, -1)) return argError("/cas", "cannot insert", cas);
 
-    overrideMachineName(properties, machineName);
 #ifdef WII
     if (!strlen(machineName)) strcpy(properties->emulation.machineName, "MSX2 - No Moonsound"); /* If not specified, use MSX2 without moonsound as default */
 #endif

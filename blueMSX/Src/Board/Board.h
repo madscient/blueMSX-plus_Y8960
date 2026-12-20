@@ -34,6 +34,7 @@
 #include "MsxTypes.h"
 #include "MediaDb.h"
 #include "Machine.h"
+#include "SlotManager.h"
 #include "VDP.h"
 #include "AudioMixer.h"
 #include <stdio.h>
@@ -67,11 +68,11 @@ typedef struct {
 
     void* cpuRef;
 
-    void   (*destroy)();
-    void   (*softReset)();
-    void   (*loadState)();
-    void   (*saveState)();
-    int    (*getRefreshRate)();
+    void   (*destroy)(void);
+    void   (*softReset)(void);
+    void   (*loadState)(void);
+    void   (*saveState)(void);
+    int    (*getRefreshRate)(void);
     UInt8* (*getRamPage)(int);
     void   (*setDataBus)(void*, UInt8, UInt8, int);
 
@@ -99,7 +100,7 @@ int boardRun(Machine* machine,
              int reverseBufferCnt,
              int (*syncCallback)(int, int));
 
-int boardRewind();
+int boardRewind(int snapshots);
 int boardRewindOne();
 /* Drops the snapshots taken after dropAfter and loads the newest one left taken at or before
 ** loadAt (else the oldest), keeping those after it; 0 when none is at or before dropAfter. */
@@ -117,6 +118,7 @@ int boardRewindReplaying(void);
 ** was being replayed. Emulation thread. */
 UInt32 boardRewindTakeOver(int requeue);
 void boardEnableSnapshots(int enable);
+void boardThinSnapshots(int enable);
 
 BoardType boardGetType();
 
@@ -185,11 +187,54 @@ int boardSaveState(const char* stateFile, int screenshot);
 #define BOARD_SNAPSHOT_NONE        1  /* none since the machine was built or a cartridge changed */
 #define BOARD_SNAPSHOT_HOST_MEDIUM 2  /* a host folder or drive in a disk drive cannot go back  */
 #define BOARD_SNAPSHOT_FAILED      3  /* not stored whole; an earlier one is gone too            */
+#define BOARD_SNAPSHOT_FULL        4  /* BOARD_SNAPSHOT_MAX are kept, and the name is new        */
+#define BOARD_SNAPSHOT_BAD_NAME    5  /* not 1 to 16 of A-Z a-z 0-9 _ . -                        */
+#define BOARD_SNAPSHOT_KEYS_FULL   6  /* its keys and the text commands queued now do not fit    */
+#define BOARD_SNAPSHOT_NOT_INCLUDED 7 /* the snapshot does not contain that memory (a ROM)       */
+#define BOARD_SNAPSHOT_HOST_NETWORK 8 /* network connections on the host cannot go back          */
 
-/* One machine state kept in memory. Only while the emulation thread is parked, on
-** the window's thread, which is where step back loads its states too. */
-int boardSnapshotTake(void);
-int boardSnapshotRestore(void);
+/* 0, or why the ring, step back and snapshots are refused now: BOARD_SNAPSHOT_HOST_*. */
+int boardRewindBlocked(void);
+
+/* Returns nonzero while host connections are open, which refuses the ring and snapshots. */
+typedef int (*BoardRewindBlocker)(void* ref);
+/* One device at a time; NULL removes it. */
+void boardSetRewindBlocker(BoardRewindBlocker blocker, void* ref);
+/* Call after host traffic that a replay would send again. The ring is refused until it
+** has only later states. */
+void boardNoteHostUse(void);
+
+/* Includes the one with no name; their zip names in the memory store must stay under 32. */
+#define BOARD_SNAPSHOT_MAX      8
+#define BOARD_SNAPSHOT_NAME_MAX 16
+
+typedef struct {
+    char   name[BOARD_SNAPSHOT_NAME_MAX + 1];   /* "" for the one with no name */
+    Int32  pc;
+    UInt32 tick;        /* boardSystemTime() */
+    UInt32 frame;       /* vdpGetMachineFrame() */
+    UInt32 emulatedMs;  /* from the 64-bit board time */
+    UInt32 takenMs;     /* host uptime */
+    SlotWindow windows[8];  /* the paging at the take */
+    int    vramLayout;      /* vdpDebugGetVramLayout() */
+    int    vdpBusy;         /* vdpDebugCommandRunning() */
+} BoardSnapshotInfo;
+
+/* Machine states in memory by name (NULL: the one with no name). These four only while the
+** emulation thread is parked; the rest also while it runs, with access held. A restore puts
+** back the agent's keys too (keyMatrixInputRestore says what the two counts are). */
+int boardSnapshotTake(const char* name, Int32 pc);
+int boardSnapshotRestore(const char* name, int* droppedKeys, int* requeuedKeys);
+int boardSnapshotDelete(const char* name);
+/* Reads from the snapshot the bytes that the memory at live, a pointer into a device's storage,
+** contained at the take. On any result but OK, part of dst may be written. */
+int boardSnapshotRead(const char* name, const UInt8* live, UInt8* dst, UInt32 size);
+/* Fills info for the snapshot of that name: 0 when there is none. */
+int boardSnapshotFind(const char* name, BoardSnapshotInfo* info);
+/* The snapshots kept, up to max of them; returns how many. */
+int boardSnapshotList(BoardSnapshotInfo* infos, int max);
+/* Non-zero when a cartridge change dropped a snapshot of that name, with the board tick then. */
+int boardSnapshotDroppedByCartridge(const char* name, UInt32* tick);
 
 /* Non-zero while parked by a breakpoint or a watchpoint stop. A breakpoint stop has
 ** tested its address already; a watchpoint stop is in the middle of an instruction. */
@@ -197,6 +242,7 @@ int boardIsParkedInBreakpointStop(void);
 
 void boardSetFrequency(int frequency);
 int  boardGetRefreshRate();
+UInt32 boardGetFramePeriod(int* frames);
 
 void boardSetBreakpoint(UInt16 address);
 void boardClearBreakpoint(UInt16 address);
@@ -256,20 +302,9 @@ int boardGetNoSpriteLimits();
 void boardSetVdpCmdSpeed(int percent);
 int  boardGetVdpCmdSpeed();
 
-/* Drop the FDC core boost on melodic sound-chip writes (FM key-on,
-** PSG R8-R10 audible volume, etc.); address latches are tracked
-** off-boost so only audible writes trigger. VBLANK keyboard scans
-** and VDP VRAM streaming stay excluded. */
-void boardCheckFdcBoostKill(UInt16 port, UInt8 value);
-
-/* Drop the FDC/HDD boost on SCC volume / channel-enable writes;
-** called from sccWrite() because SCC is memory-mapped (the I/O hook
-** doesn't see it).  address is the SCC register offset. */
-void boardCheckSccBoostKill(UInt8 address, UInt8 value);
-
-/* The same for the Makoto (YM2608) FM, SSG, rhythm and ADPCM-B; offset is
-** the port number within 14h-17h. */
-void boardCheckOpnaBoostKill(UInt8 offset, UInt8 value);
+/* Ends the disk, hard disk or tape boost, if one is running. Sound chips call
+** it from their bus writes when a write makes a voice audible. */
+void boardEndBoost(void);
 
 /* Drop the boost once the picture starts moving; called once per frame with
 ** the scroll registers packed into origin. */
@@ -281,6 +316,8 @@ typedef enum { HD_NONE, HD_SUNRISEIDE, HD_BEERIDE, HD_GIDE, HD_RSIDE,
                HD_MEGASCSI, HD_WAVESCSI, HD_GOUDASCSI, HD_NOWIND,
                HD_MFRSD, HD_ROOKIEDRIVE } HdType;
 HdType boardGetHdType(int hdIndex);
+/* Whether the machine has a drive at driveId: media in any other drive is out of the MSX's reach. */
+int boardDriveAttached(int driveId);
 
 const char* boardGetBaseDirectory();
 
@@ -299,6 +336,9 @@ static UInt32 boardSystemTime() {
     return *boardSysTime;
 }
 
+/* boardSystemTime64() counts this many units per board clock tick. */
+#define BOARD_TIME64_PER_TICK 100000
+
 UInt64 boardSystemTime64();
 
 typedef void (*BoardTimerCb)(void* ref, UInt32 time);
@@ -316,6 +356,11 @@ UInt32 boardCalcRelativeTimeout(UInt32 timerFrequency, UInt32 nextTimeout);
 void   boardOnBreakpoint(int cause);
 /* Brings the next sync with the real clock forward to the next tick. Emulation thread only. */
 void   boardSyncSoon(void);
+/* Called by the sync for the run it hands out: 1 when that run replays time already run,
+** as reverse play and a step back do. Emulation thread only. */
+void   boardSetReplaySlice(int replay);
+/* 1 while a step back replays up to its frame with the sync skipped. */
+int    boardIsSkippingSync(void);
 
 int boardInsertExternalDevices();
 int boardRemoveExternalDevices();
@@ -344,9 +389,8 @@ void boardSetCasBoostEnable(int enable);
 void boardSetCasActive(void);
 int  boardGetCasActive(void);
 
-/* Boost level handed to the sync callback. Disk keeps the historic rate limit
-** because its boost also has to carry the game's own post-load work; a tape
-** load is pure waiting, so it runs at whatever the host manages. */
+/* Boost level handed to the sync callback. Either runs at whatever the host
+** manages; the disk boost's tail also carries the game's own post-load work. */
 #define BOARD_BOOST_NONE  0
 #define BOARD_BOOST_DISK  1
 #define BOARD_BOOST_TAPE  2
@@ -368,6 +412,9 @@ void boardSetVideoAutodetect(int value);
 int  boardGetVideoAutodetect();
 
 void boardSetPeriodicCallback(BoardTimerCb cb, void* reference, UInt32 frequency);
+/* As boardSetPeriodicCallback at num / den calls a second, the calls keeping that exact rate.
+** Only while no machine runs or the emulation thread is parked; a pending call moves to the rate. */
+void boardSetPeriodicRate(BoardTimerCb cb, void* reference, UInt32 num, UInt32 den);
 
 #endif /* BOARD_H */
 

@@ -87,6 +87,7 @@ void langInitFrench(LanguageStrings* ls)
     ls->errorUnknownFileType    = "Impossible d'ouvrir le fichier : type de fichier inconnu.";
     ls->errorCartV9968WithV9990 = "La cartouche V9968 ne peut pas être insérée en même temps qu'une GFX9000 ou une Video9000, car toutes deux prennent le contrôle de l'écran. Retirez d'abord l'autre cartouche.";
     ls->errorCartTwice          = "La cartouche %s ne peut pas être insérée dans les deux emplacements en même temps, car toutes deux utiliseraient les mêmes ports d'E/S. Retirez d'abord l'autre cartouche.";
+    ls->errorCartTwiceEthernet  = "La cartouche %s ne peut pas être insérée dans les deux emplacements en même temps, car toutes deux utiliseraient la même interface Ethernet. Retirez d'abord l'autre cartouche.";
     ls->errorCartBuiltIn        = "Cette machine intègre %s ; il ne peut pas être inséré comme cartouche.";
     ls->errorCartBuiltInRemoved = "Cette machine intègre %s ; la cartouche a été retirée.";
     ls->errorDirDiskTooLarge    = "%d fichier(s) ne tenaient pas sur le disque et ont été omis.";
@@ -136,6 +137,9 @@ void langInitFrench(LanguageStrings* ls)
     ls->infoRecorderComplete    = "Fichier vidéo enregistré :\n  %s";
     ls->infoToastSaved          = "Enregistré : %s";
     ls->infoToastAlreadyRecording   = "Enregistrement déjà en cours";
+    ls->errorRecorderStopped        = "Enregistrement vidéo arrêté suite à une erreur";
+    ls->infoRecorderNothingSaved    = "Rien n'a été capturé, aucun fichier n'a donc été enregistré.";
+    ls->errorRecorderStillSaving    = "L'enregistrement vidéo est encore en cours de sauvegarde, la rediffusion n'a donc pas pu être convertie en vidéo.";
     ls->infoToastMouseConnected    = "Souris PC connectée au MSX";
     ls->infoToastMouseDisconnected = "Souris PC déconnectée du MSX";
     ls->propControlsMouseSens      = "Sensibilité :";
@@ -163,6 +167,9 @@ void langInitFrench(LanguageStrings* ls)
     ls->propCaptureAutoName         = "Nom de fichier auto";
     ls->propCapturePromptName       = "Demander le nom de fichier";
     ls->propCaptureShowToast        = "Notification à la fin de la capture";
+    ls->propCaptureSpeed            = "Vitesse d'émulation modifiée :";
+    ls->propCaptureSpeedShown       = "Enregistrer à la vitesse vue";
+    ls->propCaptureSpeedNormal      = "Enregistrer à vitesse normale";
 
 
     //----------------------
@@ -206,7 +213,7 @@ void langInitFrench(LanguageStrings* ls)
     ls->menuCartExternalRam     = "RAM externe";
     ls->menuCartEseRam          = "Ese-RAM";             // New in 2.7
     ls->menuCartEseSCC          = "Ese-SCC";             // New in 2.7
-    ls->menuCartMegaFlashRom    = "Mega Flash ROM";      // New in 2.7
+    ls->menuCartMegaFlashRom    = "MegaFlashROM";      // New in 2.7
     ls->menuCartFlashCart       = "Cartouches Flash";
     ls->menuCartSound           = "Cartouches son";
     ls->menuCartVdp             = "Cartouches VDP";
@@ -266,6 +273,7 @@ void langInitFrench(LanguageStrings* ls)
     ls->menuVideoInBitmap       = "Fichier Bitmap";                        
     
     ls->menuEthInterface        = "Interface D'Ethernet"; 
+    ls->menuEthAcceptOthers     = "Accepter les connexions d'autres appareils";
 
     ls->menuHelpHelp            = "Rubriques d'aide";
     ls->menuHelpAbout           = "A propos de blueMSX+";
@@ -300,6 +308,7 @@ void langInitFrench(LanguageStrings* ls)
     ls->menuToolsCtrlEditor     = "Editeur de contrôleurs/clavier";  
     ls->menuToolsMixer          = "Mélangeur audio";
     ls->menuToolsMixerDetailed  = "Mélangeur audio détaillé";
+    ls->menuToolsAudioViewer    = "Visualiseur audio";
     ls->menuToolsVdpViewer      = "Visualiseur VDP";
     ls->menuToolsControlDeck    = "Commandes d'émulation";
     ls->menuToolsLoadMemory     = "Charger en mémoire";
@@ -375,6 +384,8 @@ void langInitFrench(LanguageStrings* ls)
     ls->activityVerbRunUntilStop = "exécution jusqu'à l'arrêt";
     ls->activityVerbBreakClearAll = "retrait de tous les points d'arrêt";
     ls->activityVerbScreenText = "lecture du texte à l'écran";
+    ls->activityVerbSnapshotDelete = "suppression d'instantané";
+    ls->activityVerbMemorySave = "enregistrement mémoire";
     ls->menuToolsDebugger       = "Débogueur";               
     ls->menuToolsTrainer        = "Trainer";                
     ls->menuToolsTraceLogger    = "Trace Logger";           
@@ -451,6 +462,7 @@ void langInitFrench(LanguageStrings* ls)
     ls->dlgPhysDriveInUse       = "Le lecteur est utilisé par Windows ou par un autre programme. Fermez les fichiers et les fenêtres qui l'utilisent, puis réessayez.";
     ls->dlgPhysDriveFailed      = "Impossible d'ouvrir le lecteur.";
     ls->infoRewindNoMedium      = "Le rembobinage n'est pas disponible tant qu'un lecteur physique est inséré, ou tant que les modifications faites par le MSX dans un répertoire n'y sont pas encore écrites.";
+    ls->infoRewindNoNetwork     = "Le rembobinage n'est pas disponible pendant l'utilisation du réseau ou juste après.";
 
     ls->dlgAboutTitle           = "blueMSX+ - A propos";
 
@@ -581,7 +593,7 @@ void langInitFrench(LanguageStrings* ls)
     ls->enumOpllFilterCustom    = "Personnalisé";
     ls->propSndMsxMusic         = " MSX-MUSIC";
     ls->propSndMsxAudio         = " MSX-AUDIO";
-    ls->propSndMoonsound        = " Moonsound";
+    ls->propSndMoonsound        = " MoonSound";
     ls->propSndMt32ToGm         = " Accorder les instruments MT-32 à General MIDI";
 
     ls->propPortsLptGB          = "Port parallèle ";
@@ -618,6 +630,12 @@ void langInitFrench(LanguageStrings* ls)
     
     ls->propThemeGB             = "Thème ";
     ls->propTheme               = "Thème";
+    ls->propThemeNone           = "Aucun (fenêtre seule)";
+    ls->propMenuBar             = "Barre de menus";
+    ls->propMenuBarAlways       = "Toujours affichée";
+    ls->propMenuBarHover        = "Affichée si le pointeur est en haut";
+    ls->propMenuBarHidden       = "Cachée";
+    ls->sysMenuShowMenuBar      = "Afficher la barre de menus";
 
     ls->propCdromGB             = "CD-ROM ";         // New in 2.7
     ls->propCdromMethod         = "Méthode d'accès:";  // New in 2.7
@@ -860,6 +878,7 @@ void langInitFrench(LanguageStrings* ls)
     ls->shortcutY8950BackendCycle  = "Changer le backend MSX-AUDIO";
     ls->shortcutSizeMinimized   = "Réduire la fenêtre";
     ls->shortcutToggleFullscren = "Balance mode fenêtre/mode plein écran";
+    ls->shortcutMenuBarToggle   = "Afficher/cacher la barre de menus";
     ls->shortcutVolumeIncrease  = "Augmenter le volume sonore";
     ls->shortcutVolumeDecrease  = "Diminuer le volume sonore";
     ls->shortcutVolumeMute      = "Arrêter le son";

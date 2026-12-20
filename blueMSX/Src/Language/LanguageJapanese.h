@@ -89,6 +89,7 @@ void langInitJapanese(LanguageStrings* ls)
     ls->errorUnknownFileType    = "ファイルを開けません。ファイルの種類が不明です。";
     ls->errorCartV9968WithV9990 = "V9968 カートリッジと GFX9000・Video9000 は、どちらも画面を切り換えるため同時には挿せません。先にもう一方のカートリッジを取り出してください。";
     ls->errorCartTwice          = "%s カートリッジは、どちらも同じ I/O ポートを使うため 2 本同時には挿せません。先にもう一方のカートリッジを取り出してください。";
+    ls->errorCartTwiceEthernet  = "%s カートリッジは、どちらも同じイーサネット インターフェースを使うため 2 本同時には挿せません。先にもう一方のカートリッジを取り出してください。";
     ls->errorCartBuiltIn        = "この機種は %s を内蔵しているため、カートリッジとしては挿入できません。";
     ls->errorCartBuiltInRemoved = "この機種は %s を内蔵しているため、カートリッジを取り外しました。";
     ls->errorDirDiskTooLarge    = "%d 個のファイルがディスクに収まらず除外されました。";
@@ -138,6 +139,9 @@ void langInitJapanese(LanguageStrings* ls)
     ls->infoRecorderComplete    = "動画ファイルを保存しました:\n  %s";
     ls->infoToastSaved          = "保存しました: %s";
     ls->infoToastAlreadyRecording  = "既に記録中です";
+    ls->errorRecorderStopped       = "エラーのため録画を停止しました";
+    ls->infoRecorderNothingSaved   = "映像・音声が記録されていないため、録画を保存しませんでした";
+    ls->errorRecorderStillSaving   = "録画の保存が終わっていないため、リプレイから動画を書き出せませんでした";
     ls->infoToastMouseConnected    = "PC のマウスを MSX に接続しました";
     ls->infoToastMouseDisconnected = "PC のマウスの MSX への接続を解除しました";
     ls->propControlsMouseSens      = "感度:";
@@ -165,6 +169,9 @@ void langInitJapanese(LanguageStrings* ls)
     ls->propCaptureAutoName        = "自動でファイル名を付ける";
     ls->propCapturePromptName      = "保存時にファイル名を指定";
     ls->propCaptureShowToast       = "保存完了時にトーストを表示する";
+    ls->propCaptureSpeed           = "エミュレーション速度変更時:";
+    ls->propCaptureSpeedShown      = "見たままの速度で録画";
+    ls->propCaptureSpeedNormal     = "通常速度の映像として録画";
 
 
     //----------------------
@@ -200,15 +207,15 @@ void langInitJapanese(LanguageStrings* ls)
     ls->menuJoyrexPsg           = "Joyrex PSG カートリッジ"; // New in 2.9
     ls->menuCartSCC             = "SCC カートリッジ";
     ls->menuCartSCCPlus         = "SCC-I カートリッジ";
-    ls->menuCartFMPac           = "FMPAC+ カートリッジ";
-    ls->menuCartPac             = "PAC+ カートリッジ";
+    ls->menuCartFMPac           = "FM-PAC カートリッジ";
+    ls->menuCartPac             = "PAC カートリッジ";
     ls->menuCartHBI55           = "Sony HBI-55 カートリッジ";
     ls->menuCartInsertSpecial   = "特殊カートリッジ";
     ls->menuCartMegaRam         = "メガRAM カートリッジ";
     ls->menuCartExternalRam     = "外部RAM カートリッジ"; 
     ls->menuCartEseRam          = "似非RAM カートリッジ";       // New in 2.7
     ls->menuCartEseSCC          = "似非SCC カートリッジ";       // New in 2.7
-    ls->menuCartMegaFlashRom    = "Mega Flash ROM";             // New in 2.7
+    ls->menuCartMegaFlashRom    = "MegaFlashROM";             // New in 2.7
     ls->menuCartFlashCart       = "Flash カートリッジ";
     ls->menuCartSound           = "音源カートリッジ";
     ls->menuCartVdp             = "VDP カートリッジ";
@@ -267,7 +274,8 @@ void langInitJapanese(LanguageStrings* ls)
     ls->menuVideoInSource       = "ビデオ入力";
     ls->menuVideoInBitmap       = "ビットマップファイル";
     
-    ls->menuEthInterface        = "イーサーネット　インターフェース"; 
+    ls->menuEthInterface        = "イーサネット インターフェース"; 
+    ls->menuEthAcceptOthers     = "他の機器からの接続を受け付ける";
 
     ls->menuHelpHelp            = "ヘルプ目次";
     ls->menuHelpAbout           = "blueMSX+ について";
@@ -302,9 +310,10 @@ void langInitJapanese(LanguageStrings* ls)
     ls->menuToolsCtrlEditor     = "コントローラー / キーボード構成編集"; 
     ls->menuToolsMixer          = "ミキサー";
     ls->menuToolsMixerDetailed  = "詳細ミキサー";
+    ls->menuToolsAudioViewer    = "オーディオビューア";
     ls->menuToolsVdpViewer      = "VDP ビューア";
     ls->menuToolsControlDeck    = "コントロールデッキ";
-    ls->menuToolsDebugger       = "デバッガー";
+    ls->menuToolsDebugger       = "デバッガ";
     ls->menuToolsTrainer        = "トレーナー";
     ls->menuToolsTraceLogger    = "トレースロガー";
     ls->menuToolsLoadMemory     = "メモリ読み込み";
@@ -316,7 +325,7 @@ void langInitJapanese(LanguageStrings* ls)
     ls->activityTitle        = "blueMSX+ エージェントの操作履歴";
     ls->activityListening    = "127.0.0.1:%d で待ち受け中     権限: %s";
     ls->activityNotListening = "待ち受けていません。ツール → エージェント制御 で「読み取りのみ」か「書き込みも許可」を選んでください。";
-    ls->activityStillClosing = "まだ待ち受けていません。エージェント制御をオフにする前のリクエストがまだ終わっていません。少し待ってから「読み取りのみ」か「書き込みも許可」を選び直してください。";
+    ls->activityStillClosing = "「許可しない」を選ぶ前のリクエストが処理中のため、まだ待ち受けていません。少し待ってから「読み取りのみ」か「書き込みも許可」を選び直してください。";
     ls->activityNoTool       = "接続しているツールはありません。";
     ls->activityRevokedTag   = "遮断中";
     ls->activityConnected    = "接続中: %s";
@@ -327,9 +336,9 @@ void langInitJapanese(LanguageStrings* ls)
     ls->activityColResult    = "結果";
     ls->activityFailed       = "失敗";
     ls->activityFailedWhy    = "失敗 (%s)";
-    ls->activityWhyNoMachine = "エミュレーター停止中";
+    ls->activityWhyNoMachine = "エミュレータ停止中";
     ls->activityWhyNotPaused = "一時停止していない";
-    ls->activityWhyBusy      = "エミュレーター側で操作中";
+    ls->activityWhyBusy      = "エミュレータ側で操作中";
     ls->activityWhyBadAddress = "アドレスが不正";
     ls->activityWhyOutOfRange = "値が範囲外";
     ls->activityNotKeptSame  = "反映されず (%s のまま)";
@@ -380,6 +389,8 @@ void langInitJapanese(LanguageStrings* ls)
     ls->activityVerbRunUntilStop = "停止まで実行";
     ls->activityVerbBreakClearAll = "ブレークをすべて解除";
     ls->activityVerbScreenText = "画面の文字を読む";
+    ls->activityVerbSnapshotDelete = "スナップショットを削除";
+    ls->activityVerbMemorySave = "メモリを保存";
 
     ls->menuFile                = "ファイル";
     ls->menuRun                 = "実行";
@@ -429,7 +440,7 @@ void langInitJapanese(LanguageStrings* ls)
     ls->dlgInsertCas            = "カセットテープを挿入";
     ls->dlgCreateCas            = "新しいテープイメージを作成";
     ls->dlgRomType              = "ROM タイプ:"; 
-    ls->dlgDiskSize             = "ディスク要領:";             
+    ls->dlgDiskSize             = "ディスク容量:";             
 
     ls->dlgTapeTitle            = "blueMSX+ - カセットテープ";
     ls->dlgTapeFrameText        = "テープ位置";
@@ -455,6 +466,7 @@ void langInitJapanese(LanguageStrings* ls)
     ls->dlgPhysDriveInUse       = "ドライブは Windows または他のプログラムが使用中です。使用しているファイルやウィンドウを閉じてから、もう一度お試しください。";
     ls->dlgPhysDriveFailed      = "ドライブを開けませんでした。";
     ls->infoRewindNoMedium      = "物理ドライブの挿入中、または MSX がディレクトリに加えた変更をまだ反映していない間は巻き戻し再生を使えません。";
+    ls->infoRewindNoNetwork     = "ネットワークで通信している間、または通信した直後は巻き戻し再生を使えません。";
 
     ls->dlgAboutTitle           = "blueMSX+ について";
 
@@ -602,7 +614,7 @@ void langInitJapanese(LanguageStrings* ls)
     ls->propSndChipEmuGB        = " サウンドのエミュレーション ";
     ls->propSndMsxMusic         = " MSX-MUSIC";
     ls->propSndMsxAudio         = " MSX-AUDIO";
-    ls->propSndMoonsound         = " Moonsound";
+    ls->propSndMoonsound         = " MoonSound";
     ls->propSndMt32ToGm         = " MT-32の音色をGM音源に割り当て"; 
     ls->propSoundChipsActive    = "出音バックエンド:";
     ls->propSoundChipsHint      = "複数のバックエンドを有効にした場合、実行中に切替(聴き比べ)が可能です。";
@@ -643,6 +655,12 @@ void langInitJapanese(LanguageStrings* ls)
 
     ls->propThemeGB             = " テーマ ";
     ls->propTheme               = "テーマ:";
+    ls->propThemeNone           = "なし (ウィンドウのみ表示)";
+    ls->propMenuBar             = "メニューバー:";
+    ls->propMenuBarAlways       = "常に表示";
+    ls->propMenuBarHover        = "カーソルが上端にあるとき表示";
+    ls->propMenuBarHidden       = "表示しない";
+    ls->sysMenuShowMenuBar      = "メニューバーを表示";
 
     ls->propCdromGB             = " CD-ROM ";       // New in 2.7
     ls->propCdromMethod         = "アクセス方式:";  // New in 2.7
@@ -861,7 +879,8 @@ void langInitJapanese(LanguageStrings* ls)
     ls->shortcutCpuStateLoad    = "CPUステート読み込み";
     ls->shortcutCpuStateSave    = "CPUステート保存";
     ls->shortcutCpuStateQload   = "クイックロード";
-    ls->shortcutCpuStateQsave   = "クリックセーブ";
+    ls->shortcutCpuStateQsave   = "クイックセーブ";
+    ls->shortcutCpuStateQsaveUndo = "クイックセーブの取り消し";
     ls->shortcutAudioCapture    = "サウンド録音の実行/停止";
     ls->shortcutScreenshotOrig  = "スクリーンショット";
     ls->shortcutScreenshotSmall = "無フィルター標準サイズ スクリーンショット";
@@ -883,6 +902,7 @@ void langInitJapanese(LanguageStrings* ls)
     ls->shortcutSizeFullscreen  = "フルスクリーン";
     ls->shortcutSizeMinimized   = "ウィンドウ 最小化";
     ls->shortcutToggleFullscren = "フルスクリーン切替";
+    ls->shortcutMenuBarToggle   = "メニューバーの表示切り替え";
     ls->shortcutVolumeIncrease  = "ボリュームを上げる";
     ls->shortcutVolumeDecrease  = "ボリュームを下げる";
     ls->shortcutVolumeMute      = "ミュート";
@@ -916,7 +936,7 @@ void langInitJapanese(LanguageStrings* ls)
     ls->shortcutShowShortcuts   = "ショートカットエディターの表示";
     ls->shortcutShowKeyboard    = "キーボード構成編集の表示";
     ls->shortcutShowMixer       = "ミキサーの表示"; 
-	ls->shortcutShowDebugger    = "デバッガー表示";
+	ls->shortcutShowDebugger    = "デバッガ表示";
     ls->shortcutShowTrainer     = "トレーナー表示";
     ls->shortcutShowHelp        = "ヘルプダイアログの表示";
     ls->shortcutShowAbout       = "blueMSX+ についての表示";

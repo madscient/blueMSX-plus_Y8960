@@ -87,6 +87,7 @@ void langInitSwedish(LanguageStrings* ls)
     ls->errorUnknownFileType    = "Kan inte öppna filen: okänd filtyp.";
     ls->errorCartV9968WithV9990 = "V9968-kassetten kan inte sättas i samtidigt som en GFX9000 eller Video9000, eftersom båda tar över bilden. Ta först ur den andra kassetten.";
     ls->errorCartTwice          = "%s-kassetten kan inte sättas i båda platserna samtidigt, eftersom båda skulle använda samma I/O-portar. Ta först ur den andra kassetten.";
+    ls->errorCartTwiceEthernet  = "%s-kassetten kan inte sättas i båda platserna samtidigt, eftersom båda skulle använda samma nätverksanslutning. Ta först ur den andra kassetten.";
     ls->errorCartBuiltIn        = "Den här maskinen har %s inbyggd; den kan inte sättas in som kassett.";
     ls->errorCartBuiltInRemoved = "Den här maskinen har %s inbyggd; kassetten togs bort.";
     ls->errorDirDiskTooLarge    = "%d fil(er) fick inte plats på disken och utelämnades.";
@@ -136,6 +137,9 @@ void langInitSwedish(LanguageStrings* ls)
     ls->infoRecorderComplete    = "Videofil sparad:\n  %s";
     ls->infoToastSaved          = "Sparat: %s";
     ls->infoToastAlreadyRecording   = "Spelar redan in";
+    ls->errorRecorderStopped        = "Videoinspelningen stoppades på grund av ett fel";
+    ls->infoRecorderNothingSaved    = "Inget spelades in, så ingen fil sparades.";
+    ls->errorRecorderStillSaving    = "Videoinspelningen sparas fortfarande, så replayen kunde inte renderas till video.";
     ls->infoToastMouseConnected    = "PC-mus ansluten till MSX";
     ls->infoToastMouseDisconnected = "PC-mus frånkopplad från MSX";
     ls->propControlsMouseSens      = "Känslighet:";
@@ -163,6 +167,9 @@ void langInitSwedish(LanguageStrings* ls)
     ls->propCaptureAutoName         = "Automatiskt filnamn";
     ls->propCapturePromptName       = "Fråga efter filnamn";
     ls->propCaptureShowToast        = "Visa avisering vid avslutning";
+    ls->propCaptureSpeed            = "Vid ändrad hastighet:";
+    ls->propCaptureSpeedShown       = "Spela in med visad hastighet";
+    ls->propCaptureSpeedNormal      = "Spela in i normal hastighet";
 
 
     //----------------------
@@ -206,7 +213,7 @@ void langInitSwedish(LanguageStrings* ls)
     ls->menuCartExternalRam     = "Externt RAM";
     ls->menuCartEseRam          = "Ese-RAM";             // New in 2.7
     ls->menuCartEseSCC          = "Ese-SCC";             // New in 2.7
-    ls->menuCartMegaFlashRom    = "Mega Flash ROM";      // New in 2.7
+    ls->menuCartMegaFlashRom    = "MegaFlashROM";      // New in 2.7
     ls->menuCartFlashCart       = "Flash-kassetter";
     ls->menuCartSound           = "Ljudkassetter";
     ls->menuCartVdp             = "VDP-kassetter";
@@ -266,6 +273,7 @@ void langInitSwedish(LanguageStrings* ls)
     ls->menuVideoInBitmap       = "Bitmap fil";
     
     ls->menuEthInterface        = "Nätverksanslutning"; 
+    ls->menuEthAcceptOthers     = "Acceptera anslutningar från andra enheter";
 
     ls->menuHelpHelp            = "Hjälp";
     ls->menuHelpAbout           = "Om blueMSX+";
@@ -301,6 +309,7 @@ void langInitSwedish(LanguageStrings* ls)
     ls->menuToolsCtrlEditor     = "Kontrollers / Tangenbordseditor"; 
     ls->menuToolsMixer          = "Mixer";
     ls->menuToolsMixerDetailed  = "Detaljerad mixer";
+    ls->menuToolsAudioViewer    = "Ljudvisare";
     ls->menuToolsVdpViewer      = "VDP-visare";
     ls->menuToolsControlDeck    = "Emuleringskontroller";
     ls->menuToolsLoadMemory     = "Ladda Minne";
@@ -376,6 +385,8 @@ void langInitSwedish(LanguageStrings* ls)
     ls->activityVerbRunUntilStop = "kör till stopp";
     ls->activityVerbBreakClearAll = "ta bort alla brytpunkter";
     ls->activityVerbScreenText = "läs skärmtext";
+    ls->activityVerbSnapshotDelete = "ta bort ögonblicksbild";
+    ls->activityVerbMemorySave = "spara minne";
     ls->menuToolsDebugger       = "Avlusare";               
     ls->menuToolsTrainer        = "Spelfusk";                
     ls->menuToolsTraceLogger    = "Spårutskrift";           
@@ -452,6 +463,7 @@ void langInitSwedish(LanguageStrings* ls)
     ls->dlgPhysDriveInUse       = "Enheten används av Windows eller ett annat program. Stäng de filer och fönster som använder den och försök igen.";
     ls->dlgPhysDriveFailed      = "Enheten kunde inte öppnas.";
     ls->infoRewindNoMedium      = "Tillbakaspolning är inte tillgänglig medan en fysisk enhet är insatt, eller medan ändringar som MSX har gjort i en mapp ännu inte har skrivits till den.";
+    ls->infoRewindNoNetwork     = "Tillbakaspolning är inte tillgänglig medan nätverket används eller strax efter att det har använts.";
     
     ls->dlgAboutTitle           = "blueMSX+ - Information";
 
@@ -582,7 +594,7 @@ void langInitSwedish(LanguageStrings* ls)
     ls->enumOpllFilterCustom    = "Anpassad";
     ls->propSndMsxMusic         = " MSX-MUSIC";
     ls->propSndMsxAudio         = " MSX-AUDIO";
-    ls->propSndMoonsound        = " Moonsound";
+    ls->propSndMoonsound        = " MoonSound";
     ls->propSndMt32ToGm         = " Konvertera MT-32 instrument till General MIDI";
 
     ls->propPortsLptGB          = "Parallellport ";
@@ -619,6 +631,12 @@ void langInitSwedish(LanguageStrings* ls)
 
     ls->propThemeGB             = "Tema ";
     ls->propTheme               = "Tema";
+    ls->propThemeNone           = "Inget (endast fönster)";
+    ls->propMenuBar             = "Menyrad";
+    ls->propMenuBarAlways       = "Alltid synlig";
+    ls->propMenuBarHover        = "Synlig när pekaren är vid överkanten";
+    ls->propMenuBarHidden       = "Dold";
+    ls->sysMenuShowMenuBar      = "Visa menyraden";
 
     ls->propCdromGB             = "CD-ROM ";         // New in 2.7
     ls->propCdromMethod         = "Åtkomstmetod:";   // New in 2.7
@@ -862,6 +880,7 @@ void langInitSwedish(LanguageStrings* ls)
     ls->shortcutY8950BackendCycle  = "Växla MSX-AUDIO ljudbackend";
     ls->shortcutSizeMinimized   = "Minimera fönster";
     ls->shortcutToggleFullscren = "Växla till/från Fullskärm";
+    ls->shortcutMenuBarToggle   = "Visa/dölj menyraden";
     ls->shortcutVolumeIncrease  = "Öka Volymen";
     ls->shortcutVolumeDecrease  = "Minska Volymen";
     ls->shortcutVolumeMute      = "Stäng av Volymen";

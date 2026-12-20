@@ -9,8 +9,6 @@
 
 #include <string>
 
-using namespace std;
-
 
 typedef unsigned long  EmuTime;
 typedef unsigned char  byte;
@@ -81,6 +79,7 @@ class YMF278Slot
 		int pos;
 
 		bool active;		// slot keyed on
+		byte keyOns;		// for the tool windows
 		byte bits;		// width of the samples
 		int startaddr;
 		int loopaddr;
@@ -121,6 +120,10 @@ class YMF278 : public SoundDevice
 		// NULL leaves them alone.
 		void setVoices(MixerVoices* v, int base) { voices = v; voiceBase = base; }
 
+		// For the tool windows.
+		void readState(struct SoundWaveState& out) const;
+		UInt32 copyMemory(UInt32 address, UInt8* dst, UInt32 count);
+
         void loadState();
         void saveState();
 
@@ -136,6 +139,7 @@ class YMF278 : public SoundDevice
 		void checkMute();
 		bool anyActive();
 		void keyOnHelper(YMF278Slot& slot);
+		bool reaches(const YMF278Slot& slot) const;
 
 		int buffer[AUDIO_STEREO_BUFFER_SIZE];
 		byte* rom;
@@ -177,7 +181,7 @@ class YMF278 : public SoundDevice
 		int voiceBase;
 		bool voicesActive;	// gains to apply, read once per update
 		bool voicesMetered;	// levels to sum, likewise
-		int slotOut[24];	// each slot's last sample before panning, in output units
+		int slotOut[24];	// each slot's last sample before its pan and the F9h level
 
 		byte regs[256];
 

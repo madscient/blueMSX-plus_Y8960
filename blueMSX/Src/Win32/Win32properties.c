@@ -55,6 +55,7 @@ static HRESULT StringCchLength(LPCTSTR s, size_t m, size_t *l) { *l = strlen(s);
 #include "Win32TextUtf8.h"
 #include "Win32DirectX.h"
 #include "ThemeLoader.h"
+#include "Win32ThemeClassic.h"
 #include "Win32keyboard.h"
 #include "Win32Common.h"
 #include "resource.h"
@@ -88,7 +89,10 @@ static HWND hDlgDirect3d  = NULL;
 static HWND hDlgGdi = NULL;
 static HWND hDlgVideoSoftware = NULL;
 static HWND hDlgVideo = NULL;
+static int dialogDriver;   /* the driver chosen in the dialog, before it applies */
 static HWND hDlgSound = NULL;
+static HWND hDlgSoundChips = NULL;   /* the page with the backends, while open */
+static Properties* dialogStart = NULL; /* what Cancel restores, while the dialog is open */
 static int propModified = 0;
 static Mixer* theMixer;
 static Video* theVideo;
@@ -256,6 +260,27 @@ static void initDropList(HWND hDlg, int id, char** pList, int index) {
     SendDlgItemMessage(hDlg, id, CB_SETCURSEL, index, 0);
 }
 
+/* Lists the filters driver can draw and selects type, or none when it cannot; returns the selection. */
+static int fillFilterList(HWND hDlg, int driver, int type) {
+    HWND combo = GetDlgItem(hDlg, IDC_PALEMU);
+    int i, sel = 0;
+
+    if (!propVideoFilterSupported(driver, type)) {
+        type = P_VIDEO_PALNONE;
+    }
+    SendMessage(combo, CB_RESETCONTENT, 0, 0);
+    for (i = 0; pVideoPalEmu[i] != NULL; i++) {
+        if (propVideoFilterSupported(driver, i)) {
+            LRESULT pos = ComboAddStringU(combo, pVideoPalEmu[i]);
+            if (i == type) {
+                sel = (int)pos;
+            }
+        }
+    }
+    SendMessage(combo, CB_SETCURSEL, sel, 0);
+    return type;
+}
+
 static int getDropListIndex(HWND hDlg, int id, char** pList) {
     int index = 0;
     char s[64];
@@ -334,7 +359,7 @@ static BOOL_DLG_RET CALLBACK emulationDlgProc(HWND hDlg, UINT iMsg, WPARAM wPara
         SendDlgItemMessage(hDlg, IDC_VDPFREQ, CB_SETCURSEL, pProperties->emulation.vdpSyncMode, 0);
 
         if (CB_ERRSPACE == SendMessage(GetDlgItem(hDlg, IDC_EMUFAMILY), CB_INITSTORAGE, (WPARAM)128, (LPARAM)64))
-            MessageBoxU(NULL, "Error allocating machine names", "blueMSX Error", MB_OK |  MB_ICONERROR);
+            MessageBoxU(hDlg, "Error allocating machine names", "blueMSX Error", MB_OK |  MB_ICONERROR);
 
         machineName[0] = 0;
 
@@ -548,7 +573,7 @@ static BOOL_DLG_RET CALLBACK filesDlgProc(HWND hDlg, UINT iMsg, WPARAM wParam, L
         case IDC_SETTINGSHISTORYCLEAR:
 #ifndef NO_FILE_HISTORY
             if (appConfigGetInt("filehistory", 1) != 0) {
-                int rv = MessageBoxU(NULL, langPropClearFileHistory(), langWarningTitle(), MB_ICONWARNING | MB_OKCANCEL);
+                int rv = MessageBoxU(hDlg, langPropClearFileHistory(), langWarningTitle(), MB_ICONWARNING | MB_OKCANCEL);
                 if (rv == IDOK) {
                     int i;
 
@@ -634,9 +659,21 @@ static BOOL_DLG_RET CALLBACK filesDlgProc(HWND hDlg, UINT iMsg, WPARAM wParam, L
 extern void archUpdateWindow();
 extern void archApplyFileTypeRegistration(int enable);
 
+/* The menu bar mode belongs to the None theme alone. */
+static void updateMenuBarEnable(HWND hDlg) {
+    ThemeCollection** themes = themeGetAvailable();
+    int idx = (int)SendDlgItemMessage(hDlg, IDC_APEARANCETHEME, CB_GETCURSEL, 0, 0);
+    int none = idx >= 0 &&
+               themeIsNone(themes[SendDlgItemMessage(hDlg, IDC_APEARANCETHEME, CB_GETITEMDATA, idx, 0)]);
+
+    EnableWindow(GetDlgItem(hDlg, IDC_APEARANCEMENUBARTEXT), none);
+    EnableWindow(GetDlgItem(hDlg, IDC_APEARANCEMENUBAR), none);
+}
+
 static BOOL_DLG_RET CALLBACK settingsDlgProc(HWND hDlg, UINT iMsg, WPARAM wParam, LPARAM lParam) {
     static Properties* pProperties;
     static char oldTheme[128];
+    static int oldMenuBarMode;
     static int oldRegisterFileTypes;
 
     switch (iMsg) {
@@ -647,24 +684,50 @@ static BOOL_DLG_RET CALLBACK settingsDlgProc(HWND hDlg, UINT iMsg, WPARAM wParam
         }
         pProperties = (Properties*)((PROPSHEETPAGE*)lParam)->lParam;
         strcpy(oldTheme, pProperties->settings.themeName);
+        oldMenuBarMode = pProperties->settings.menuBarMode;
         oldRegisterFileTypes = pProperties->emulation.registerFileTypes;
 
         SetWindowTextU(GetDlgItem(hDlg, IDC_APEARANCETHEMEGB), langPropThemeGB());
         SetWindowTextU(GetDlgItem(hDlg, IDC_APEARANCETHEMETEXT), langPropTheme());
 
         {
+            /* None is listed first; each entry keeps its index in the theme list,
+            ** whose first theme is the fallback. */
             ThemeCollection** themeNames = themeGetAvailable();
-            int index = 0;
-            while (*themeNames != NULL) {
-                ComboAddStringU(GetDlgItem(hDlg, IDC_APEARANCETHEME), (*themeNames)->name);
+            HWND combo = GetDlgItem(hDlg, IDC_APEARANCETHEME);
+            LRESULT fallback = 0;
+            LRESULT sel = CB_ERR;
+            int pass;
+            int index;
 
-                if (index == 0 || 0 == strcmp((*themeNames)->name, pProperties->settings.themeName)) {
-                    SendDlgItemMessage(hDlg, IDC_APEARANCETHEME, CB_SETCURSEL, index, 0);
+            for (pass = 0; pass < 2; pass++) {
+                for (index = 0; themeNames[index] != NULL; index++) {
+                    int none = themeIsNone(themeNames[index]);
+                    LRESULT pos;
+
+                    if (none != (pass == 0)) {
+                        continue;
+                    }
+                    pos = ComboAddStringU(combo, none ? langPropThemeNone() : themeNames[index]->name);
+                    SendMessage(combo, CB_SETITEMDATA, pos, index);
+                    if (index == 0) {
+                        fallback = pos;
+                    }
+                    if (0 == strcmp(themeNames[index]->name, pProperties->settings.themeName)) {
+                        sel = pos;
+                    }
                 }
-                themeNames++;
-                index++;
             }
+            SendMessage(combo, CB_SETCURSEL, sel != CB_ERR ? sel : fallback, 0);
         }
+
+        SetWindowTextU(GetDlgItem(hDlg, IDC_APEARANCEMENUBARTEXT), langPropMenuBar());
+        /* In the order of P_MENUBAR_*. */
+        ComboAddStringU(GetDlgItem(hDlg, IDC_APEARANCEMENUBAR), langPropMenuBarAlways());
+        ComboAddStringU(GetDlgItem(hDlg, IDC_APEARANCEMENUBAR), langPropMenuBarHover());
+        ComboAddStringU(GetDlgItem(hDlg, IDC_APEARANCEMENUBAR), langPropMenuBarHidden());
+        SendDlgItemMessage(hDlg, IDC_APEARANCEMENUBAR, CB_SETCURSEL, pProperties->settings.menuBarMode, 0);
+        updateMenuBarEnable(hDlg);
 
         SetWindowTextU(GetDlgItem(hDlg, IDC_SETTINGSWINDOWSENV), langPropWindowsEnvGB());
         SetWindowTextU(GetDlgItem(hDlg, IDC_SETTINGSSCREENSAVER), langPropScreenSaver());
@@ -687,12 +750,25 @@ static BOOL_DLG_RET CALLBACK settingsDlgProc(HWND hDlg, UINT iMsg, WPARAM wParam
         switch (LOWORD(wParam)) {
         case IDC_APEARANCETHEME:
             if (HIWORD(wParam) == CBN_SELCHANGE) {
-                char buffer[128];
-                int idx = (int)SendMessage(GetDlgItem(hDlg, IDC_APEARANCETHEME), CB_GETCURSEL, 0, 0);
-                int rv = (int)SendMessage(GetDlgItem(hDlg, IDC_APEARANCETHEME), CB_GETLBTEXT, idx, (LPARAM)buffer);
+                /* The list shows a label for None, so the name comes from the theme. */
+                HWND combo = GetDlgItem(hDlg, IDC_APEARANCETHEME);
+                int idx = (int)SendMessage(combo, CB_GETCURSEL, 0, 0);
 
-                if (rv != CB_ERR) {
-                    strcpy(pProperties->settings.themeName, buffer);
+                if (idx != CB_ERR) {
+                    idx = (int)SendMessage(combo, CB_GETITEMDATA, idx, 0);
+                    strcpy(pProperties->settings.themeName, themeGetAvailable()[idx]->name);
+                    archUpdateWindow();
+                    updateMenuBarEnable(hDlg);
+                    SetFocus(GetParent(hDlg));
+                }
+            }
+            break;
+        case IDC_APEARANCEMENUBAR:
+            if (HIWORD(wParam) == CBN_SELCHANGE) {
+                int idx = (int)SendDlgItemMessage(hDlg, IDC_APEARANCEMENUBAR, CB_GETCURSEL, 0, 0);
+
+                if (idx != CB_ERR) {
+                    pProperties->settings.menuBarMode = idx;
                     archUpdateWindow();
                     SetFocus(GetParent(hDlg));
                 }
@@ -726,6 +802,7 @@ static BOOL_DLG_RET CALLBACK settingsDlgProc(HWND hDlg, UINT iMsg, WPARAM wParam
 
         if ((((NMHDR FAR *)lParam)->code) == PSN_QUERYCANCEL) {
             strcpy(pProperties->settings.themeName, oldTheme);
+            pProperties->settings.menuBarMode = oldMenuBarMode;
             archUpdateWindow();
             if (pProperties->emulation.registerFileTypes != oldRegisterFileTypes) {
                 pProperties->emulation.registerFileTypes = oldRegisterFileTypes;
@@ -1183,6 +1260,7 @@ static BOOL_DLG_RET CALLBACK performanceDlgProc(HWND hDlg, UINT iMsg, WPARAM wPa
         case IDC_VIDEODRV:
             if (HIWORD(wParam) == CBN_SELCHANGE) {
                 int index = getDropListIndex(hDlg, IDC_VIDEODRV, pVideoDriver);
+                dialogDriver = index;
                 ShowWindow(hDlgDirectDraw, index < 2 ? SW_NORMAL : SW_HIDE);
                 ShowWindow(hDlgGdi,        index == 2 ? SW_NORMAL : SW_HIDE);
                 ShowWindow(hDlgDirect3d,   index == P_VIDEO_DRVDIRECTX_D3D12 ? SW_NORMAL : SW_HIDE);
@@ -1291,6 +1369,7 @@ static BOOL_DLG_RET CALLBACK videoSoftwareDlgProc(HWND hDlg, UINT iMsg, WPARAM w
     ** new value on PSN_APPLY, so we can't rely on it for live grey-out. */
     static int liveDriver;
     static int monitorType;
+    static int wantedType;   /* the filter last chosen, kept while the driver cannot draw it */
     static int monitorColor;
     static int oldMonitorColor;
     static int oldScanlinesEnable;
@@ -1313,13 +1392,12 @@ static BOOL_DLG_RET CALLBACK videoSoftwareDlgProc(HWND hDlg, UINT iMsg, WPARAM w
     switch (iMsg) {
     case WM_INITDIALOG:
         pProperties = pCurrentProperties;
-        liveDriver  = pProperties->video.driver;
+        liveDriver  = dialogDriver;
 
         /* Init language specific dialog items */
         SetDlgItemTextU(hDlg, IDC_MONGROUPBOX, langPropMonMonGB());
         SetDlgItemTextU(hDlg, IDC_MONTYPETEXT, langPropMonTypeText());
         SetDlgItemTextU(hDlg, IDC_MONEMUTEXT, langPropMonEmuText());
-        SetDlgItemTextU(hDlg, IDC_MONVIDEOTYPETEXT, langPropVideoTypeText());
         SetDlgItemTextU(hDlg, IDC_MONDEINTERLACE, langPropMonDeInterlace());
         SetDlgItemTextU(hDlg, IDC_MONBLENDFRAMES, langPropMonBlendFrames());
         SetDlgItemTextU(hDlg, IDC_EFFECTSGB, langPropMonEffectsGB());
@@ -1329,9 +1407,12 @@ static BOOL_DLG_RET CALLBACK videoSoftwareDlgProc(HWND hDlg, UINT iMsg, WPARAM w
         
         /* Init dropdown lists */
         initDropList(hDlg, IDC_MONTYPE, pVideoMon, pProperties->video.monitorColor);
-        initDropList(hDlg, IDC_PALEMU, pVideoPalEmu, pProperties->video.monitorType);
-
-        monitorType             = pProperties->video.monitorType;
+        wantedType              = pProperties->video.monitorType;
+        monitorType             = fillFilterList(hDlg, liveDriver, wantedType);
+        if (monitorType != wantedType) {
+            videoSetPalMode(theVideo, monitorType);
+            updateEmuWindow();
+        }
         monitorColor            = pProperties->video.monitorColor;
         oldMonitorColor         = pProperties->video.monitorColor;
 
@@ -1507,6 +1588,9 @@ static BOOL_DLG_RET CALLBACK videoSoftwareDlgProc(HWND hDlg, UINT iMsg, WPARAM w
 
         case IDC_PALEMU:
             monitorType = getDropListIndex(hDlg, IDC_PALEMU, pVideoPalEmu);
+            if (HIWORD(wParam) == CBN_SELCHANGE) {
+                wantedType = monitorType;
+            }
             videoSetPalMode(theVideo, monitorType);
             updateEmuWindow();
             break;
@@ -1558,6 +1642,9 @@ static BOOL_DLG_RET CALLBACK videoSoftwareDlgProc(HWND hDlg, UINT iMsg, WPARAM w
             updateScanlineDx12Controls(hDlg, dx12,
                                        pProperties->video.scanlinesEnable,
                                        pProperties->video.scanlinesBrightAuto);
+            monitorType = fillFilterList(hDlg, liveDriver, wantedType);
+            videoSetPalMode(theVideo, monitorType);
+            updateEmuWindow();
         }
         return TRUE;
 
@@ -1969,6 +2056,25 @@ static void soundChipsReadEnabled(HWND hDlg, int* ymEnabled, int* yEnabled)
     yEnabled[PROP_Y8950_BACKEND_OPENMSX] = getButtonCheck(hDlg, IDC_SNDCHIPS_Y8950_OPENMSX_EN);
 }
 
+void propertiesShowSoundBackends(void)
+{
+    int ymEnabled[PROP_YM2413_BACKEND_COUNT];
+    int yEnabled[PROP_Y8950_BACKEND_COUNT];
+    if (dialogStart != NULL) {
+        dialogStart->sound.chip.ym2413BackendActive = ym2413BackendActiveGet();
+        dialogStart->sound.chip.y8950BackendActive  = y8950BackendActiveGet();
+    }
+    if (hDlgSoundChips == NULL || !IsWindow(hDlgSoundChips)) {
+        return;
+    }
+    soundChipsReadEnabled(hDlgSoundChips, ymEnabled, yEnabled);
+    soundChipsComboFill(GetDlgItem(hDlgSoundChips, IDC_SNDCHIPS_YM2413_ACTIVE), ym2413BackendDisplayOrder, ym2413BackendDisplayCount,
+                        sndChipsYm2413DisplayName, ymEnabled, ym2413BackendActiveGet());
+    soundChipsComboFill(GetDlgItem(hDlgSoundChips, IDC_SNDCHIPS_Y8950_ACTIVE), y8950BackendDisplayOrder, y8950BackendDisplayCount,
+                        sndChipsY8950DisplayName, yEnabled, y8950BackendActiveGet());
+    soundChipsUpdateOpllFilterEnable(hDlgSoundChips, ym2413BackendActiveGet());
+}
+
 static int soundChipsClampActive(int active, const int* enabled, const int* order, int orderCount, int fallbackSlot)
 {
     int i;
@@ -1995,6 +2101,7 @@ static BOOL_DLG_RET CALLBACK soundDlgProc(HWND hDlg, UINT iMsg, WPARAM wParam, L
             centered = 1;
         }
         hDlgSound = hDlg;
+        hDlgSoundChips = hDlg;
 
         pProperties = (Properties*)((PROPSHEETPAGE*)lParam)->lParam;
 
@@ -2424,6 +2531,7 @@ static void captureBrowseDir(HWND hDlg, int editId, char* propPath)
 static BOOL_DLG_RET CALLBACK captureDlgProc(HWND hDlg, UINT iMsg, WPARAM wParam, LPARAM lParam) {
     static Properties* pProperties;
     static char* videoCodecList[] = { "H.264 (AVC)", "H.265 (HEVC)", NULL };
+    char* speedList[3];
 
     switch (iMsg) {
     case WM_INITDIALOG:
@@ -2440,6 +2548,7 @@ static BOOL_DLG_RET CALLBACK captureDlgProc(HWND hDlg, UINT iMsg, WPARAM wParam,
 
         SetDlgItemTextU(hDlg, IDC_CAPTURE_VIDEO_GB,            langPropCaptureVideoGB());
         SetDlgItemTextU(hDlg, IDC_CAPTURE_VIDEO_CODEC_TEXT,    langPropCaptureCodec());
+        SetDlgItemTextU(hDlg, IDC_CAPTURE_VIDEO_SPEED_TEXT,    langPropCaptureSpeed());
         SetDlgItemTextU(hDlg, IDC_CAPTURE_VIDEO_DIR_TEXT,      langPropCaptureSaveDir());
         SetDlgItemTextU(hDlg, IDC_CAPTURE_VIDEO_AUTO,          langPropCaptureAutoName());
         SetDlgItemTextU(hDlg, IDC_CAPTURE_VIDEO_PROMPT,        langPropCapturePromptName());
@@ -2494,6 +2603,11 @@ static BOOL_DLG_RET CALLBACK captureDlgProc(HWND hDlg, UINT iMsg, WPARAM wParam,
                                CAP_VIDEO_HEVC, 0);
             EnableWindow(GetDlgItem(hDlg, IDC_CAPTURE_VIDEO_CODEC), FALSE);
         }
+
+        speedList[CAP_SPEED_SHOWN]  = langPropCaptureSpeedShown();
+        speedList[CAP_SPEED_NORMAL] = langPropCaptureSpeedNormal();
+        speedList[2]                = NULL;
+        initDropList(hDlg, IDC_CAPTURE_VIDEO_SPEED, speedList, pProperties->capture.speedRecording);
 
         win32CommonApplyDark(hDlg);
         return FALSE;
@@ -2550,6 +2664,9 @@ static BOOL_DLG_RET CALLBACK captureDlgProc(HWND hDlg, UINT iMsg, WPARAM wParam,
                 if (sel > CAP_VIDEO_HEVC) sel = CAP_VIDEO_HEVC;
                 pProperties->capture.videoCodec = sel;
             }
+            pProperties->capture.speedRecording =
+                SendDlgItemMessage(hDlg, IDC_CAPTURE_VIDEO_SPEED, CB_GETCURSEL, 0, 0) == CAP_SPEED_NORMAL
+                ? CAP_SPEED_NORMAL : CAP_SPEED_SHOWN;
 
             /* Push paths back to the runtime statics so already-open
             ** recording paths reflect the new dir on next start. */
@@ -3182,6 +3299,8 @@ int showProperties(Properties* pProperties, HWND hwndOwner, PropPage desiredStar
 
     centered = 0;
     hDlgSound = NULL;
+    hDlgVideo = NULL;
+    dialogDriver = pProperties->video.driver;
     theMixer = mixer;
     theVideo = video;
     
@@ -3412,12 +3531,17 @@ int showProperties(Properties* pProperties, HWND hwndOwner, PropPage desiredStar
 
     propModified = 0;
 
+    dialogStart = &oldProp;
     PropertySheetW(&psh);
+    dialogStart = NULL;
+    hDlgSoundChips = NULL;
 
     /* The tool windows keep drawing while the dialog is up: what they changed meanwhile
     ** is neither a change made here nor undone by Cancel. */
     oldProp.vdpViewer = pProperties->vdpViewer;
     oldProp.controlDeck = pProperties->controlDeck;
+    oldProp.detailedMixer = pProperties->detailedMixer;
+    oldProp.audioViewer = pProperties->audioViewer;
     if (propModified) {
         /* The sheet is always centered on the main window, so its saved
         ** position follows the window size and is not a change made here. */

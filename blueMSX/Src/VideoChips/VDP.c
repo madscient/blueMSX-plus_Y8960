@@ -966,6 +966,9 @@ static void showEarly(void* ref)
                 memcpy(draw->line[y].buffer + from, last->line[y].buffer + from, (width - from) * sizeof(UInt16));
             }
             draw->line[y].doubleWidth = shift;
+            if (from == 0) {
+                draw->line[y].hAdjust = last->line[y].hAdjust;
+            }
         }
     }
     vdp->flippedEarly  = 1;
@@ -1153,6 +1156,25 @@ static void traceFrameClose(VDP* vdp, UInt32 time, int lineAt)
     traceCpuVramFrame(vdp, time);
     DEBUG_TRACE(DEBUG_TRACE_VDPREG, vdp->traceRegSource, VDPREG_TRACE_FRAME, time,
                 vdpGetMachineFrame(), best < 0 ? 0xffffffff : (UInt32)best, lines);
+}
+
+int vdpNominalFramePeriod(int pal)
+{
+    return HPERIOD * (pal ? 313 : 262);
+}
+
+int vdpGetFramePeriodOf(VDP* vdp)
+{
+    /* Before the first frame, from the VDP's 50 or 60 Hz setting. */
+    if (vdp->lastLine <= 0) {
+        return vdpNominalFramePeriod(vdpIsVideoPal(vdp));
+    }
+    return HPERIOD * vdp->lastLine;
+}
+
+int vdpGetFramePeriod()
+{
+    return theVdp != NULL ? vdpGetFramePeriodOf(theVdp) : 0;
 }
 
 static void onDisplay(VDP* vdp, UInt32 time)
@@ -1883,17 +1905,35 @@ static UInt8 read(VDP* vdp, UInt16 ioPort)
     return readNoTimingCheck(vdp, ioPort);
 }
 
-static UInt8 peekStatus(VDP* vdp, UInt16 ioPort)
+/* A status register of a V99x8 with the command engine's part, from fields only: a CPU read
+** of S#7 clears TR. */
+static UInt8 statusWithCommand(VDP* vdp, int index)
+{
+    switch (index) {
+    case 2:
+        return vdp->vdpStatus[2] | vdpGetStatus(vdp->cmdEngine);
+    case 7:
+        return vdpCmdPeek(vdp->cmdEngine, 0x0c, 0);
+    case 8:
+        return (UInt8)vdpGetBorderX(vdp->cmdEngine);
+    case 9:
+        return (UInt8)(vdpGetBorderX(vdp->cmdEngine) >> 8) | 0xfe;
+    default:
+        return vdp->vdpStatus[index];
+    }
+}
+
+/* The value a CPU read would give now, with nothing cleared; call after a sync. */
+static UInt8 statusAsRead(VDP* vdp, int index)
 {
     UInt8 vdpStatus;
 
-    sync(vdp, boardSystemTime());
-    if (vdp->vdpVersion == VDP_TMS9929A || vdp->vdpVersion == VDP_TMS99x8A || vdp->vdpVersion == VDP_TMS9918A) {
-        return vdp->vdpStatus[0];
+    if (vdpIsMsx1Vdp(vdp)) {
+        return vdp->vdpStatus[index];
     }
-    vdpStatus = vdp->vdpStatus[vdp->vdpRegs[15]];
+    vdpStatus = statusWithCommand(vdp, index);
 
-    switch(vdp->vdpRegs[15]) {
+    switch (index) {
     case 1: 
         if (vdp->vdpRegs[0] & 0x10) {
             if (boardGetInt(vdp->intIE1)) {
@@ -1910,7 +1950,7 @@ static UInt8 peekStatus(VDP* vdp, UInt16 ioPort)
     case 2:
         {
             UInt32 frameTime = boardSystemTime() - vdp->frameStartTime;
-            vdpStatus |= 0x40 | 0x20 | vdpGetStatus(vdp->cmdEngine);
+            vdpStatus |= 0x40 | 0x20;
             if (vdp->drawArea || (frameTime - ((vdp->firstLine - 1) * HPERIOD + vdp->leftBorder - 10) < 4 * HPERIOD)) {
                 vdpStatus &= ~0x40;
             }
@@ -1927,22 +1967,15 @@ static UInt8 peekStatus(VDP* vdp, UInt16 ioPort)
     case 6:
         vdpStatus |= 0xfc;
         break;
-
-    case 7: 
-        /* Only a CPU read clears TR. */
-        vdpStatus = vdpCmdPeek(vdp->cmdEngine, 0x0c, 0);
-        break;
-
-    case 8: 
-        vdpStatus = (UInt8)vdpGetBorderX(vdp->cmdEngine);
-        break;
-
-    case 9: 
-        vdpStatus = (UInt8)(vdpGetBorderX(vdp->cmdEngine) >> 8) | 0xfe;
-        break;
     }
 
     return vdpStatus;
+}
+
+static UInt8 peekStatus(VDP* vdp, UInt16 ioPort)
+{
+    sync(vdp, boardSystemTime());
+    return statusAsRead(vdp, vdpIsMsx1Vdp(vdp) ? 0 : vdp->vdpRegs[15]);
 }
 
 static const DebugTraceField tracePageFields[] = {
@@ -2368,6 +2401,10 @@ static void writePaletteLatch(VDP* vdp, UInt16 ioPort, UInt8 value)
 {
     int palEntry = vdp->vdpRegs[16];
 
+    /* A palette write during a load is how a fade shows: run it at real speed.
+    ** The next disk access starts the boost again if the load goes on. */
+    boardEndBoost();
+
     if (vdpIsExtPalette(vdp)) {
         value &= 0x1f;
         if (vdp->palKey == 0) {
@@ -2469,6 +2506,11 @@ void vdpForceSync()
     if (theVdp != NULL) {
         sync(theVdp, boardSystemTime());
     }
+}
+
+int vdpDebugCommandRunning(void)
+{
+    return theVdp != NULL && (vdpGetStatus(theVdp->cmdEngine) & 0x01) != 0;
 }
 
 UInt8* vdpDebugGetVram(UInt32* size)
@@ -3057,6 +3099,9 @@ static void saveState(VDP* vdp)
             sprintf(tag, "vramBank%d", i);
             saveStateSetBuffer(state, tag, vdp->vram + ((size_t)i << VRAM_BANK_SHIFT), VRAM_SIZE);
         }
+        else {
+            saveStateReportZeros(vdp->vram + ((size_t)i << VRAM_BANK_SHIFT), VRAM_SIZE);
+        }
     }
 
     saveStateClose(state);
@@ -3304,7 +3349,7 @@ static void dbgRegisterLayout(VDP* vdp, int* regCount, int* cmdRegCount,
         *regCount       = vdp->vdpVersion == VDP_V9938 ? 24 : 32;
         *cmdRegCount    = 15;
         *paletteCount   = 16;
-        *statusRegCount = 9;
+        *statusRegCount = 10;
     }
     else {
         *regCount       = 8;
@@ -3740,19 +3785,16 @@ static int captureBanks(int index, VdpDebugState* out, int bank, int aux, int an
     out->screenOn    = vdp->screenOn;
     out->blinkFlag   = vdp->blinkFlag;
     out->regCount    = regCount;
-    out->statusCount = statusRegCount > 1 ? 10 : 1;
+    out->statusCount = statusRegCount;
     out->cmdRegCount = cmdRegCount;
 
     memcpy(out->regs, vdp->vdpRegs, sizeof(out->regs));
     memcpy(out->status, vdp->vdpStatus, sizeof(out->status));
     memset(out->cmdRegs, 0, sizeof(out->cmdRegs));
     if (statusRegCount > 1 && vdp->cmdEngine != NULL) {
-        /* Stored flags plus the command engine's, from fields only:
-        ** peekStatus syncs and vdpGetColor clears TR. */
-        out->status[2] |= vdpGetStatus(vdp->cmdEngine);
-        out->status[7]  = vdpCmdPeek(vdp->cmdEngine, 0x0c, 0);
-        out->status[8]  = (UInt8)vdpGetBorderX(vdp->cmdEngine);
-        out->status[9]  = (UInt8)(vdpGetBorderX(vdp->cmdEngine) >> 8) | 0xfe;
+        for (i = 0; i < out->statusCount; i++) {
+            out->status[i] = statusWithCommand(vdp, i);
+        }
         for (i = 0; i < cmdRegCount && i < (int)sizeof(out->cmdRegs); i++) {
             out->cmdRegs[i] = vdpCmdPeek(vdp->cmdEngine, (UInt8)i, 0);
         }
@@ -3861,18 +3903,22 @@ static void shotCopy(VdpFrameShot* out, int y, FrameBuffer* src, int from, int t
     int width = MIN(src->maxWidth << shift, VDP_SHOT_WIDTH);
 
     out->shift[y] = (UInt8)shift;
+    if (from == 0) {
+        out->hAdj[y] = (Int8)src->line[y].hAdjust;
+    }
     to = MIN(to, width);
     if (to > from && out->pixels) {
         memcpy(out->pix[y] + from, src->line[y].buffer + from, (to - from) * sizeof(UInt16));
     }
 }
 
-static void shotKey(VdpFrameShot* out, int y, int shift)
+static void shotKey(VdpFrameShot* out, int y, int shift, int adj)
 {
     int width = MIN(out->maxWidth << shift, VDP_SHOT_WIDTH);
     int x;
 
     out->shift[y] = (UInt8)shift;
+    out->hAdj[y]  = (Int8)adj;
     for (x = 0; out->pixels && x < width; x++) {
         out->pix[y][x] = 0x8000;
     }
@@ -3909,17 +3955,15 @@ static unsigned sprSplitGeneration, sprTabGeneration;
 /* The renderers' sprite break column: SCREEN 5 and up lay a line's sprites out
 ** here; sprite mode 1 and SCREEN 4 at the line's right border. */
 #define SPR_EVAL_COLUMN 24
-/* Sprite tables a frame of the frame buffer keeps; rows past them get none and
-** are marked SPR_TAB_LOST. */
-#define SPR_TAB_PER_FRAME 32
-#define SPR_TAB_LOST      0xfe
+/* Sprite tables a frame of the frame buffer keeps: each row adds at most one. */
+#define SPR_TAB_PER_FRAME VDP_SHOT_ROWS
 
 typedef struct {
     int    gen;             /* SPR_SPLIT_GEN when recorded; 0: never */
     UInt32 owner;
     UInt32 frameStart;
     UInt8  state;           /* VDP_SPR_ROW_* */
-    UInt8  tabIndex;        /* into the plane's tables; 0xff none, SPR_TAB_LOST */
+    UInt8  tabIndex;        /* into the plane's tables; 0xff none */
     UInt8  tabState;
     int    tabGen;          /* SPR_TAB_GEN when recorded; 0: never */
     UInt32 tabOwner;
@@ -4062,7 +4106,14 @@ static void sprTabRead(VDP* vdp, int sprMode, int a, UInt8* dst, int len)
     }
 }
 
-/* The tables as they are now into t; false when the mode draws no sprites. */
+/* Why the registers show no sprites: a blank screen (R#1 BL clear) or R#8 SPD; 0 when they show. */
+static int sprTabOff(const UInt8* regs)
+{
+    return ((~regs[1] & 0x40) | (regs[8] & 0x02));
+}
+
+/* The tables as they are now into t; false when the mode draws no sprites. With sprites
+** off the VDP reads no table, and writes meanwhile make no new one. */
 static int sprTabGather(VDP* vdp, VdpSprTable* t)
 {
     int mode = vdp->screenMode;
@@ -4082,6 +4133,9 @@ static int sprTabGather(VDP* vdp, VdpSprTable* t)
     memcpy(t->regs, vdp->vdpRegs, sizeof(t->regs));
     t->screenMode = mode;
     memset(t->bytes, 0, sizeof(t->bytes));
+    if (sprTabOff(t->regs)) {
+        return 1;
+    }
     if (sprMode == 2) {
         sprTabRead(vdp, 2, t->base, t->bytes, 0x200);
     }
@@ -4089,19 +4143,29 @@ static int sprTabGather(VDP* vdp, VdpSprTable* t)
     return 1;
 }
 
-/* The same layout: the bytes and the registers sprites are laid out with. */
+/* The same layout: the bytes and the register bits sprites are laid out with; with
+** sprites off, only why, the line count and the bank. */
 static int sprTabSame(const VdpSprTable* a, const VdpSprTable* b)
 {
-    static const int regs[] = { 0, 1, 5, 6, 8, 9, 11, 20, 23, 29 };
+    static const UInt8 regs[][2] = {
+        { 1, 0x43 }, { 5, 0xff }, { 6, 0xff }, { 8, 0x22 }, { 9, 0x80 }, { 11, 0xff }, { 20, 0xff }, { 23, 0xff }, { 29, 0xf0 }
+    };
     int attr = (a->regs[5] << 7) & (a->screenMode <= 3 ? 0x380 : 0x200);
+    int off = sprTabOff(a->regs);
     int i;
 
+    if (off != sprTabOff(b->regs)) {
+        return 0;
+    }
+    if (off) {
+        return a->screenMode == b->screenMode && ((a->regs[9] ^ b->regs[9]) & 0x80) == 0 && ((a->regs[29] ^ b->regs[29]) & 0xf0) == 0;
+    }
     /* The attributes first: they are what a game rewrites while lines are drawn. */
     if (memcmp(a->bytes + attr, b->bytes + attr, 128) != 0) {
         return 0;
     }
     for (i = 0; i < (int)(sizeof(regs) / sizeof(regs[0])); i++) {
-        if (a->regs[regs[i]] != b->regs[regs[i]]) {
+        if ((a->regs[regs[i][0]] ^ b->regs[regs[i][0]]) & regs[i][1]) {
             return 0;
         }
     }
@@ -4147,7 +4211,7 @@ static void sprRecordTable(VDP* vdp, SprSplitPlane* plane, int r, int from)
             if (i == plane->tabCount && i < SPR_TAB_PER_FRAME) {
                 plane->tab[plane->tabCount++] = now;
             }
-            nowIndex = i < plane->tabCount ? i : SPR_TAB_LOST;
+            nowIndex = i < plane->tabCount ? i : -1;
         }
     }
     row->tabGen   = gen;
@@ -4155,7 +4219,7 @@ static void sprRecordTable(VDP* vdp, SprSplitPlane* plane, int r, int from)
     row->tabFrame = vdp->frameStartTime;
     row->tabIndex = nowIndex < 0 ? 0xff : (UInt8)nowIndex;
     row->tabState = VDP_SPR_ROW_NONE;
-    /* A displayed line's table, lost or not, unless the last one noted this frame. */
+    /* A displayed line's table, unless the last one noted this frame. */
     if (nowIndex >= 0 && vdp->curLine + 1 - vdp->firstLine >= 0 &&
         vdp->curLine + 1 - vdp->firstLine < (vdpIsScanLines212(vdp->vdpRegs) ? 212 : 192)) {
         VdpSprUse u;
@@ -4172,7 +4236,7 @@ static void sprRecordTable(VDP* vdp, SprSplitPlane* plane, int r, int from)
             sprUseLastSet = 1;
         }
     }
-    if (nowIndex < 0 || nowIndex == SPR_TAB_LOST) {
+    if (nowIndex < 0) {
         return;
     }
     /* Exact when laid out after the line's last access: at its right border (sprite
@@ -4229,7 +4293,7 @@ static void sprSplitLineDone(VDP* vdp, int from)
     UInt16* line;
     UInt16* start;
     UInt8* sprites;
-    int savedShift, savedScanline, savedReScroll;
+    int savedShift, savedHAdjust, savedScanline, savedReScroll;
     int shift, width, state, noSprites, x, i;
 
     /* Line -1 lays out row 0's sprites. */
@@ -4278,6 +4342,7 @@ static void sprSplitLineDone(VDP* vdp, int from)
     line = fb->line[y].buffer;
     memcpy(saved, line, sizeof(saved));
     savedShift    = fb->line[y].doubleWidth;
+    savedHAdjust  = fb->line[y].hAdjust;
     savedScanline = frameBufferGetScanline();
     savedReScroll = vdp->reScroll;
 
@@ -4295,6 +4360,7 @@ static void sprSplitLineDone(VDP* vdp, int from)
 
     memcpy(line, saved, sizeof(saved));
     fb->line[y].doubleWidth = savedShift;
+    fb->line[y].hAdjust = savedHAdjust;
     frameBufferSetScanline(savedScanline);
 
     memset(plane->mask[y], 0, sizeof(plane->mask[y]));
@@ -4358,9 +4424,6 @@ static void shotSprRow(VdpFrameShot* out, VDP* vdp, int y, FrameBuffer* fb, int 
 
     out->sprTabRow[y] = 0xff;
     out->sprTabState[y] = VDP_SPR_ROW_NONE;
-    if (tabOk && row->tabIndex == SPR_TAB_LOST) {
-        out->sprTabLost++;
-    }
     if (tabOk && row->tabIndex < plane->tabCount) {
         const VdpSprTable* t = &plane->tab[row->tabIndex];
         for (i = 0; i < out->sprTabCount && from[i] != t; i++) {
@@ -4403,6 +4466,7 @@ int vdpDebugCaptureFrame(int index, VdpFrameShot* out, int pixels)
     FrameBuffer* head;
     UInt32 flips;
     int drawing;
+    int keyAdj;
     int y;
 
     out->valid = 0;
@@ -4458,6 +4522,8 @@ int vdpDebugCaptureFrame(int index, VdpFrameShot* out, int pixels)
     out->interlace       = head->interlace;
     out->interlaceRaster = head->interlaceRaster;
 
+    /* Rows with no picture use the adjust at the frame's end, plus the text mode offset in a text mode. */
+    keyAdj = out->hAdjust + (vdp->screenMode == 0 || vdp->screenMode == 13 ? out->hAdjustSc0 : 0);
     for (y = 0; y < out->rows; y++) {
         if (y < out->drawnRow) {
             shotCopy(out, y, draw, 0, VDP_SHOT_WIDTH);
@@ -4468,7 +4534,7 @@ int vdpDebugCaptureFrame(int index, VdpFrameShot* out, int pixels)
                 shotCopy(out, y, last, out->drawnSamples, VDP_SHOT_WIDTH);
             }
             else {
-                shotKey(out, y, shift);
+                shotKey(out, y, shift, keyAdj);
             }
             shotCopy(out, y, draw, 0, out->drawnSamples);
         }
@@ -4476,13 +4542,12 @@ int vdpDebugCaptureFrame(int index, VdpFrameShot* out, int pixels)
             shotCopy(out, y, last, 0, VDP_SHOT_WIDTH);
         }
         else {
-            shotKey(out, y, 0);
+            shotKey(out, y, 0, keyAdj);
         }
     }
     /* The sprite split and tables are recorded for the machine's VDP only. */
     out->sprSplit = SPR_SPLIT_GEN != 0 && vdp == theVdp;
     out->sprTabCount = 0;
-    out->sprTabLost = 0;
     out->sprUseCount = 0;
     out->sprUseSince = 0;
     if (SPR_TAB_GEN != 0 && sprUseGen == SPR_TAB_GEN && sprUseOwner == (UInt32)vdp->debugHandle + 1) {
@@ -4582,7 +4647,7 @@ static void getDebugInfo(VDP* vdp, DbgDevice* dbgDevice)
     for (i = 0; i < statusRegCount; i++) {
         char reg[4];
         sprintf(reg, "S%d", i);
-        dbgRegisterBankAddRegister(regBank, regOffset++, reg, 8, vdp->vdpStatus[i]);
+        dbgRegisterBankAddRegister(regBank, regOffset++, reg, 8, statusAsRead(vdp, i));
     }
 
     frameTime = boardSystemTime() - vdp->frameStartTime;
@@ -4781,8 +4846,9 @@ static void reset(VDP* vdp)
     vdp->vdpRegs[4]  = 0xff;
     vdp->vdpRegs[5]  = 0xff;
     vdp->vdpRegs[8]  = 0x08;
-    /* No BIOS sets up a secondary VDP, which comes out of reset at 60 Hz. */
-    vdp->vdpRegs[9]  = vdp->secondary ? 0 : (0x02 & vdp->palMask) | vdp->palValue;
+    /* In auto sync only a 50 Hz-only VDP comes out of reset in PAL; the
+    ** others start at 60 Hz until software sets R#9. */
+    vdp->vdpRegs[9]  = ((vdp->vdpVersion == VDP_TMS9929A ? 0x02 : 0) & vdp->palMask) | vdp->palValue;
     vdp->vdpRegs[21] = 0x3b;
     vdp->vdpRegs[22] = 0x05;
     if (vdpIsV9968(vdp)) {
@@ -5059,14 +5125,12 @@ static VDP* create(VdpConnector connector, VdpVersion version, VdpSyncMode sync,
     case VDP_TMS99x8A:
         vdp->registerValueMask = registerValueMaskMSX1;
         vdp->registerMask      = 0x07;
-        vdp->vdpRegs[9]          &= ~0x02;
         vdpVersionString       = langDbgDevTms99x8A();
         vdp->hAdjustSc0        = -2; // 6
         break;
     case VDP_TMS9918A:
         vdp->registerValueMask = registerValueMaskMSX1;
         vdp->registerMask      = 0x07;
-        vdp->vdpRegs[9]          &= ~0x02;
         vdpVersionString       = langDbgDevTms9918A();
         vdp->hAdjustSc0        = -2; // 6
         break;

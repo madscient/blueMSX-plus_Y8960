@@ -96,10 +96,8 @@ void actionCartInsert(int cartNo)
 
     emulatorSuspend();
     filename = archFilenameGetOpenRom(state.properties, cartNo, &romType);
-    if (filename != NULL) {        
-        insertCartridge(state.properties, cartNo, filename, NULL, romType, 0);
-    }
-    else {
+    /* A refused or failed insertion leaves the machine as the suspend found it. */
+    if (filename == NULL || !insertCartridge(state.properties, cartNo, filename, NULL, romType, 0)) {
         emulatorResume();
     }
     archUpdateMenu(0);
@@ -254,7 +252,7 @@ void actionHarddiskEjectDir(int diskNo)
 int actionDirWriteBack(int diskNo)
 {
 #if defined(_WIN32) || defined(WIN32)
-    int wasRunning = emulatorGetState() == EMU_RUNNING;
+    int suspended;
     int first = diskNo < 0 ? 0 : diskNo;
     int last = diskNo < 0 ? MAXDRIVES - 1 : diskNo;
     void* plans[MAXDRIVES];
@@ -268,9 +266,7 @@ int actionDirWriteBack(int diskNo)
         return 0;
     }
     dirGateActive = 1;
-    if (wasRunning) {
-        emulatorSuspend();
-    }
+    suspended = emulatorSuspend();
     /* Nothing that comes in while the question is open may set the MSX going. */
     emulatorHoldSuspended(1);
     for (i = 0; i < MAXDRIVES; i++) {
@@ -301,7 +297,7 @@ int actionDirWriteBack(int diskNo)
             goOn = archAskDirHostError(directory);
             answers[i] = 2;
         }
-        else if (archDirUnattended()) {
+        else if (archUnattended()) {
             plans[i] = plan;
             answers[i] = dirUnattendedWrite[i] ? 1 : 2;
             archReportDirUnattended(directory, answers[i] == 1);
@@ -348,7 +344,7 @@ int actionDirWriteBack(int diskNo)
         }
     }
     emulatorHoldSuspended(0);
-    if (wasRunning) {
+    if (suspended) {
         emulatorResume();
     }
     dirGateActive = 0;
@@ -382,7 +378,7 @@ void actionDirStateNotice(void)
         return;
     }
     for (i = 0; i < PROP_MAX_DISKS; i++) {
-        if (diskIsDir(i)) {
+        if (diskIsDir(i) && boardDriveAttached(i)) {
             dirStateTold = session;
             archShowDirStateLoaded();
             return;
@@ -1094,20 +1090,23 @@ void actionEmuStep() {
     }
 }
 
-/* A medium in a drive that a rewind cannot take back with the MSX. */
-static ActionRefusal mediumRefusal(void)
+/* A medium in a drive or a network connection that a rewind cannot take back with the MSX. */
+static ActionRefusal hostRefusal(void)
 {
-    if (emulatorGetState() != EMU_STOPPED && diskHasHostMedium()) {
-        return ACTION_REFUSED_HOST_MEDIUM;
-    }
-    return ACTION_OK;
+    int why = emulatorGetState() != EMU_STOPPED ? boardRewindBlocked() : 0;
+
+    return why == BOARD_SNAPSHOT_HOST_MEDIUM  ? ACTION_REFUSED_HOST_MEDIUM :
+           why == BOARD_SNAPSHOT_HOST_NETWORK ? ACTION_REFUSED_HOST_NETWORK : ACTION_OK;
 }
 
-/* True when refused; of the reasons, only a medium in a drive is told in a toast. */
+/* True when refused; of the reasons, only those of the host are told in a toast. */
 static int actionRefused(ActionRefusal why)
 {
     if (why == ACTION_REFUSED_HOST_MEDIUM) {
         archCaptureToastInfo(langInfoRewindNoMedium());
+    }
+    if (why == ACTION_REFUSED_HOST_NETWORK) {
+        archCaptureToastInfo(langInfoRewindNoNetwork());
     }
     return why != ACTION_OK;
 }
@@ -1173,7 +1172,7 @@ static ActionRefusal backStepRefusal(int pending)
     if (videoManagerActivePacesScreen()) {
         return ACTION_REFUSED_PACED;
     }
-    return mediumRefusal();
+    return hostRefusal();
 }
 
 ActionRefusal actionBackStepRefusal(void)
@@ -1196,7 +1195,7 @@ ActionRefusal actionHoldRefusal(int reverse)
     if (!state.properties->emulation.reverseEnable) {
         return ACTION_REFUSED_REWIND_OFF;
     }
-    return mediumRefusal();
+    return hostRefusal();
 }
 
 void actionEmuFrameAdvance(void) {
@@ -1330,7 +1329,7 @@ void actionMaxSpeedRelease() {
 /* Says why when a medium that cannot be taken back with the MSX is in a drive. */
 static int rewindAvailable(void)
 {
-    return !actionRefused(mediumRefusal());
+    return !actionRefused(hostRefusal());
 }
 
 void actionStartPlayReverse()
@@ -1368,10 +1367,10 @@ void actionHoldEnd(int reverse)
 }
 
 void actionDiskQuickChange() {
-    /* No suspend comes first, so wait here for an agent's read of a paused machine. */
-    dbgChangeBegin();
     /* A directory has no next diskette to go to. */
     if (*state.properties->media.disks[0].fileName && !diskIsDirPath(state.properties->media.disks[0].fileName)) {
+        int suspended = emulatorSuspend();
+
         if (*state.properties->media.disks[0].fileNameInZip) {
             strcpy(state.properties->media.disks[0].fileNameInZip, fileGetNext(state.properties->media.disks[0].fileNameInZip, state.properties->media.disks[0].fileName));
 #ifdef WII
@@ -1387,6 +1386,9 @@ void actionDiskQuickChange() {
 #endif
             boardChangeDiskette(0, state.properties->media.disks[0].fileName, NULL);
             updateExtendedDiskName(0, state.properties->media.disks[0].fileName, state.properties->media.disks[0].fileNameInZip);
+        }
+        if (suspended) {
+            emulatorResume();
         }
 #ifndef WII
         archDiskQuickChangeNotify();
@@ -1513,14 +1515,23 @@ void actionCasSetPosition() {
 
 void actionEmuResetSoft() {
     archUpdateMenu(0);
-    if (emulatorGetState() == EMU_RUNNING) {
-        emulatorSuspend();
-        boardReset();
-        debuggerNotifyEmulatorReset();
-        emulatorResume();
+    if (emulatorGetState() == EMU_STOPPED) {
+        emulatorStart(NULL);
     }
     else {
-        emulatorStart(NULL);
+        int suspended = emulatorSuspend();
+
+        /* A paused machine runs after the reset, as after a hard reset. */
+        if (emulatorGetState() != EMU_STOPPED) {
+            boardReset();
+            debuggerNotifyEmulatorReset();
+            if (suspended) {
+                emulatorResume();
+            }
+            else if (emulatorResumeIfPaused()) {
+                debuggerNotifyEmulatorResume();
+            }
+        }
     }
     archUpdateMenu(0);
 }
@@ -1635,7 +1646,7 @@ void actionCartRemove2() {
     actionCartRemove(1);
 }
 
-void actionToggleCartAutoReset() {
+void actionToggleCartAutoReset(void) {
     state.properties->cartridge.autoReset ^= 1;
     archUpdateMenu(0);
 }
@@ -1977,11 +1988,10 @@ void actionMenuTools(int x, int y) {
 }
 
 static void videoToggleMonitor(int index) {
-    int running = emulatorGetState() == EMU_RUNNING;
+    int suspended = emulatorSuspend();
 
-    if (running) emulatorSuspend();
     videoManagerSetActive(videoManagerGetActive() != index ? index : -1);
-    if (running) emulatorResume();
+    if (suspended) emulatorResume();
     archUpdateMenu(0);
 }
 
@@ -2042,7 +2052,12 @@ void actionVideoSetColorMode(int value) {
 }
 
 void actionVideoSetFilter(int value) {
-    state.properties->video.monitorType = (int)ceil((P_VIDEO_PALCOUNT - 1) * value / 100.0);
+    int type = (int)ceil((P_VIDEO_PALCOUNT - 1) * value / 100.0);
+    /* Past the last filter the driver can draw, the dial stays on that filter. */
+    while (type > 0 && !propVideoFilterSupported(state.properties->video.driver, type)) {
+        type--;
+    }
+    state.properties->video.monitorType = type;
     videoUpdateAll(state.video, state.properties);
     archUpdateEmuDisplayConfig();
 }

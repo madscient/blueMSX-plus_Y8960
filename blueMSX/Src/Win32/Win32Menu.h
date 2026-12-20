@@ -47,9 +47,6 @@ void menuUpdate(Properties* pProperties,
                 int enableSpecial);
 
 int menuCommand(Properties* pProperties, int command);
-/* A V9968 cartridge and a V9990 cartridge in the other slot: says so and returns 1.
-** cartName is what goes in the slot, a file or the name of a cartridge without one. */
-int menuCartClashRefused(Properties* pProperties, int cartNo, int romType, const char* cartName);
 
 typedef enum {
     MENU_RUN_TOGGLE_PAUSE,
@@ -67,6 +64,7 @@ void menuShowResetChoices(int x, int y);
 void menuSetInfo(COLORREF color, COLORREF focusColor, COLORREF textColor, int x, int y, int width, int height);
 
 void addMenuItem(char* text, void (*action)(int, int), int append);
+int  menuStripPopupIsOpen(void);
 int  menuExitMenuLoop();
 
 /* Rebuild the menu strip's font (using SystemParametersInfoForDpi) and

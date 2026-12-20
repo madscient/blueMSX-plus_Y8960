@@ -214,10 +214,16 @@ enum  {
     ROM_GFX9000     = 181,           /* GFX9000 (V9990) */
     ROM_VIDEO9000   = 182,           /* Video9000 (V9990 with superimpose) */
     ROM_V9968CART   = 183,           /* V9968 cartridge with geo3d */
+    ROM_MSXMUSIC_WX = 184,           /* MSX-MUSIC with the FS-A1WX control register */
     /* Makoto keeps the number that builds released outside this repository
     ** gave it, since their machine configurations, cartridge history and
     ** save states already store 188. */
     ROM_MAKOTO      = 188,           /* Makoto YM2608 (OPNA) cartridge */
+    ROM_SMXWIFI     = 189,           /* SM-X WiFi (ESP32 UNAPI) cartridge */
+    ROM_NAMCO       = 190,           /* Namco 16kB ROM with A13 on A15 */
+    ROM_WONDERKID   = 191,           /* Wonder Kid */
+    ROM_KOREAN128   = 192,           /* Korean 128-in-1 */
+    ROM_ASCII8R     = 193,           /* ASCII8 with the registers reversed */
     /* The Y8960 cartridge keeps the number that builds released outside
     ** this repository gave it, since their cartridge history and save
     ** states already store 207. */

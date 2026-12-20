@@ -653,6 +653,7 @@ static void getAddressControl(HWND hDlg)
         editSlotInfo.romType == ROM_NORMAL       || 
         editSlotInfo.romType == ROM_DRAM         ||
         editSlotInfo.romType == ROM_MSXMUSIC     ||
+        editSlotInfo.romType == ROM_MSXMUSIC_WX  ||
         editSlotInfo.romType == ROM_DISKPATCH    || 
         editSlotInfo.romType == ROM_CASPATCH     ||
         editSlotInfo.romType == ROM_MICROSOL     ||
@@ -807,6 +808,8 @@ static void endEditControls(HWND hDlg)
 
     case ROM_MSXDOS2:
     case ROM_ASCII8:
+    case ROM_ASCII8R:
+    case ROM_NAMCO:
     case ROM_ASCII8SRAM:
     case ROM_ASCII16:
     case ROM_TC8566AF:
@@ -837,6 +840,7 @@ static void endEditControls(HWND hDlg)
     case ROM_KOREAN80:
     case ROM_KOREAN90:
     case ROM_KOREAN126:
+    case ROM_KOREAN128:
     case ROM_HOLYQURAN:
     case ROM_SONYHBIV1:
     case ROM_PLAYBALL:
@@ -853,6 +857,7 @@ static void endEditControls(HWND hDlg)
     case ROM_PANASONICWX16:
     case ROM_NEO8:
     case ROM_NEO16:
+    case ROM_WONDERKID:
         editSlotInfo.startPage = 0;
         editSlotInfo.pageCount = 6;
         break;
@@ -1034,7 +1039,7 @@ static void setEditControls(HWND hDlg)
     if (romType == RAM_NORMAL || romType == RAM_1KB_MIRRORED || romType == RAM_2KB_MIRRORED ||
         romType == ROM_NORMAL || romType == ROM_DISKPATCH || romType == ROM_CASPATCH ||
         romType == ROM_MICROSOL || romType == ROM_NATIONALFDC || romType == ROM_PHILIPSFDC || 
-        romType == ROM_SVI707FDC || romType == ROM_SVI738FDC || romType == ROM_MSXMUSIC || 
+        romType == ROM_SVI707FDC || romType == ROM_SVI738FDC || romType == ROM_MSXMUSIC || romType == ROM_MSXMUSIC_WX ||
 		romType == ROM_BEERIDE || romType == ROM_DRAM || romType == ROM_FMPAC || romType == ROM_PAC || 
 		romType == ROM_BUNSETU || romType == ROM_MICROSOL80)
     {
@@ -1233,6 +1238,7 @@ static void setEditControls(HWND hDlg)
     case ROM_FMPAC:
     case ROM_BUNSETU:
     case ROM_MSXMUSIC:
+    case ROM_MSXMUSIC_WX:
     case ROM_MICROSOL80:
         SetWindowTextU(GetDlgItem(hDlg, IDC_ROMIMAGE), editSlotInfo.name);
         break;
@@ -1310,6 +1316,8 @@ static void setEditControls(HWND hDlg)
 
     case ROM_MSXDOS2:
     case ROM_ASCII8:
+    case ROM_ASCII8R:
+    case ROM_NAMCO:
     case ROM_ASCII8SRAM:
     case ROM_ASCII16:
     case ROM_TC8566AF:
@@ -1340,6 +1348,7 @@ static void setEditControls(HWND hDlg)
     case ROM_KOREAN80:
     case ROM_KOREAN90:
     case ROM_KOREAN126:
+    case ROM_KOREAN128:
     case ROM_HOLYQURAN:
     case ROM_SONYHBIV1:
     case ROM_PLAYBALL:
@@ -1358,6 +1367,7 @@ static void setEditControls(HWND hDlg)
     case ROM_PANASONICWX16:
     case ROM_NEO8:
     case ROM_NEO16:
+    case ROM_WONDERKID:
         SetWindowTextU(GetDlgItem(hDlg, IDC_ROMIMAGE), editSlotInfo.name);
         SetWindowTextU(GetDlgItem(hDlg, IDC_ROMADDR), "0x0000 - 0xBFFF");
         EnableWindow(GetDlgItem(hDlg, IDC_ROMADDR), FALSE);
@@ -1483,6 +1493,7 @@ static RomType romTypeList[] = {
     ROM_MSXMIDI_EXTERNAL,
     ROM_MUPACK,
     ROM_MSXMUSIC,
+    ROM_MSXMUSIC_WX,
     ROM_MSXAUDIO,
     ROM_MSXAUDIODEV,
     ROM_MOONSOUND,
@@ -1524,7 +1535,9 @@ static RomType romTypeList[] = {
     ROM_0x4000,
     ROM_BASIC, /* 8000 */
     ROM_0xC000,
+    ROM_NAMCO,
     ROM_ASCII8,
+    ROM_ASCII8R,
     ROM_ASCII8SRAM,
     ROM_ASCII16,
     ROM_ASCII16SRAM,
@@ -1567,9 +1580,11 @@ static RomType romTypeList[] = {
     ROM_PLAYBALL,
     ROM_DOOLY,
     ROM_ASCII16NF, /* super pierrot */
+    ROM_WONDERKID,
     ROM_KOREAN80,
     ROM_KOREAN90,
     ROM_KOREAN126,
+    ROM_KOREAN128,
     ROM_ARC,
     
     /* no msx */
@@ -2626,7 +2641,7 @@ static BOOL_DLG_RET CALLBACK configProc(HWND hDlg, UINT iMsg, WPARAM wParam, LPA
         ShowWindow(hDlgSlots, SW_NORMAL);
 
         if (CB_ERRSPACE == SendMessage(GetDlgItem(hDlg, IDC_CONF_CONFIGS), CB_INITSTORAGE, (WPARAM)256, (LPARAM)64))
-            MessageBoxU(NULL, "Error allocating machine config", "blueMSX Error", MB_OK |  MB_ICONERROR);
+            MessageBoxU(hDlg, "Error allocating machine config", "blueMSX Error", MB_OK |  MB_ICONERROR);
 
         updateMachineList(hDlg);
 

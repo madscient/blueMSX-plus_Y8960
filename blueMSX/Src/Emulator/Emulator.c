@@ -75,9 +75,19 @@ static int WaitForSync(int maxSpeed, int stopCause);
 static EMU_THREAD_LOCAL int emuOnThisThread;
 static volatile EmuTapFn emuTap;
 static volatile EmuRewindLeadFn emuRewindLead;
+static volatile EmuRecordFn emuRecord;
+static volatile EmuRecordArriveFn emuRecordArrive;
+static volatile int emuRecNormalMs;
+static volatile EmuRecordRoomFn emuRecordRoom;
+/* A step under way since it left a pause, a debugger step back to its arrival, and a step
+** back that showed a frame; for a recording's mode and arrivals. */
+static volatile int    stepActive;
+static volatile int    recStepBack;
+static int             recBackShown;
+static volatile UInt32 emuWaitGen;
 
-/* Reverse play, on the emulation thread: 0 idle, 1 running a snapshot on to the frame
-** before the one shown (or a set one), 2 arrived. Board times: rwShownVint the end of active display of
+/* Reverse play, on the emulation thread: 0 idle, 1 running a snapshot on to a frame back
+** from the one shown (or a set one), 2 arrived. Board times: rwShownVint the end of active display of
 ** the frame on screen, emuLastVint the latest one run, rwLo/rwBudgetEnd the replay's window. */
 static int    rwPhase;
 static UInt32 rwShownVint;
@@ -88,6 +98,12 @@ static UInt32 rwDue;          /* host time the next step is due, in ms times the
 /* A replay was cut short, so the screen still shows the frame at rwCutVint, until one is shown. */
 static int    rwCut;
 static UInt32 rwCutVint;
+/* What a step that stops short counts as shown: half a frame before the display end before the
+** one it began from, near enough for the next step to start from. */
+static UInt32 rwShortVint;
+
+/* Frames held reverse play goes back for each one shown; a step back goes one. */
+#define RW_HOLD_FRAMES 2
 
 /* The refresh rate reverse play steps by, in frames a second. */
 static int rwRate(void)
@@ -111,6 +127,42 @@ void emulatorSetTap(EmuTapFn fn) {
 
 void emulatorSetRewindLead(EmuRewindLeadFn fn) {
     emuRewindLead = fn;
+}
+
+void emulatorSetRecordHook(EmuRecordFn fn) {
+    emuRecord = fn;
+}
+
+void emulatorSetRecordArrive(EmuRecordArriveFn fn) {
+    emuRecordArrive = fn;
+}
+
+void emulatorSetRecordNormalSpeed(int sliceMs) {
+    emuRecNormalMs = sliceMs;
+}
+
+void emulatorSetRecordRoom(EmuRecordRoomFn fn) {
+    emuRecordRoom = fn;
+}
+
+UInt32 emulatorWaitGeneration(void) {
+    return emuWaitGen;
+}
+
+static void recordRun(EmuRecMode mode)
+{
+    EmuRecordFn fn = emuRecord;
+    if (fn) {
+        fn(mode);
+    }
+}
+
+static void recordArrive(int shown, int slot)
+{
+    EmuRecordArriveFn fn = emuRecordArrive;
+    if (fn) {
+        fn(shown, slot);
+    }
 }
 
 int emulatorIsEmuThread(void) {
@@ -154,6 +206,7 @@ static void*  emuSyncEvent;
 static void*  emuStartEvent;
 #ifndef WII
 static void*  emuTimer;
+static int    emuTimerParked;
 #endif
 static volatile int emuExitFlag;
 static UInt32 emuSysTime = 0;
@@ -162,15 +215,13 @@ int           emuMaxSpeed = 0;
 volatile int  emuPlayReverse = 0;
 int           emuMaxEmuSpeed = 0; // Max speed issued by emulation
 
-/* Fast-forward multiplier (max-speed and FDC/HDD boost); higher =
-** faster, capped by host emu throughput.  Stock blueMSX used 10. */
-#define EMU_MAXSPEED_FACTOR 15
-
-/* Emulated ms handed out per iteration during a tape boost. Not a speed
-** limit: that path does not queue for a sync tick, so the host's throughput
-** sets the rate and this only decides how often the loop comes up for air
-** (suspend latency, input polling, per-iteration overhead). */
-#define EMU_TAPE_SLICE_MS   60
+/* Emulated ms handed out per iteration at max speed or in a load boost. Not a
+** speed limit: that path does not queue for a sync tick, so the host's throughput
+** sets the rate and this only decides how often the loop comes up for air. */
+#define EMU_BOOST_SLICE_MS  60
+/* Wall ms between the sync ticks such a run still waits for, to leave the CPU
+** to the window and timer threads below the emulation thread's priority. */
+#define EMU_BOOST_YIELD_MS  15
 
 /* What a rewind does once no snapshot is left: 1 ends it and lets play
 ** resume, 0 stays on the oldest frame until the key is let go. */
@@ -190,6 +241,10 @@ static volatile UInt32   emuStepSeq = 1;
 static ARCH_THREAD_LOCAL UInt32 emuOwnStateSeq;
 /* Set while a question about the media is open: nothing may resume the machine meanwhile. */
 static int               emuHoldSuspended;
+static int               emuHoldStart;
+/* Set from a start until its thread first reaches WaitForSync or ends: building the machine,
+** that thread may send to this one's windows. */
+static volatile int      emuStartWaiting;
 /* A stop asked for at the next frame end, and that frame ended; both written under
 ** emuStateLock and cleared by a pause or a stop, not by a suspend. */
 static volatile int      frameStopReq;
@@ -318,12 +373,13 @@ static void emuCalcCpuUsage() {
     emuTimeOverflow = emuTimeAverage > 940;
 
     if ((cnt++ & 0x1f) == 0 && newSysTime != oldSysTime) {
-        UInt32 usageAverage = emuUsageCurrent * 100 / (newSysTime - oldSysTime) * emuFrequency / 3579545;
+        UInt32 usageAverage = (UInt32)((UInt64)emuUsageCurrent * 100 * emuFrequency /
+                                       (newSysTime - oldSysTime) / 3579545);
         if (usageAverage > 98 && usageAverage < 102) {
             usageAverage = 100;
         }
 
-        if (usageAverage >= 10000) {
+        if (usageAverage >= 1000000) {
             usageAverage = 0;
         }
 
@@ -421,13 +477,19 @@ static void writeHeld(EmuState state, int setsDebugger)
     /* Before the state: the woken thread must not draw a step's frame under the old count. */
     if (emuState == EMU_PAUSED && state == EMU_RUNNING && (frameStopReq || emuSingleStep || backStep)) {
         emuStepSeq++;
+        stepActive = 1;
     }
     emuState = state;
     emuStateSeq = emuStateSeq + 1 != 0 ? emuStateSeq + 1 : 1;
+    /* A parked thread waits on a slow tick: the resume wakes it at once. */
+    if (state == EMU_RUNNING && emuSyncEvent != NULL) {
+        archEventSet(emuSyncEvent);
+    }
     emuOwnStateSeq = emuStateSeq;
     /* A suspend (menu, window move, mode switch) keeps a frame stop: the machine
     ** runs on to it after the resume rather than running free. */
     if (state != EMU_RUNNING && state != EMU_SUSPENDED) {
+        stepActive = 0;
         frameStopReq = 0;
         frameStopNow = 0;
         frameStopWait = 0;
@@ -456,13 +518,13 @@ static void writeState(EmuState state, int setsDebugger)
 }
 
 /* A change only from the state named, decided and made in one locked step; zero when the
-** machine was not in from. Nothing goes to running while a suspend is held. */
+** machine was not in from. Nothing goes to running while a suspend or a start is held. */
 static int switchState(EmuState from, EmuState to, int setsDebugger)
 {
     int switched;
 
     archSemaphoreWait(emuStateLock, -1);
-    switched = emuState == from && !(to == EMU_RUNNING && emuHoldSuspended);
+    switched = emuState == from && !(to == EMU_RUNNING && (emuHoldSuspended || emuHoldStart));
     if (switched) {
         writeHeld(to, setsDebugger);
     }
@@ -478,6 +540,21 @@ static int takeFrameStop(void)
 
     archSemaphoreWait(emuStateLock, -1);
     taken = frameStopNow && emuState == EMU_RUNNING;
+    if (taken) {
+        writeHeld(EMU_PAUSED, 1);
+    }
+    archSemaphoreSignal(emuStateLock);
+    return taken;
+}
+
+/* Pauses for a stop the machine met, unless it was stopped meanwhile; checked and made in
+** one locked step, so a stop written just before is not overwritten. */
+static int takeStop(void)
+{
+    int taken;
+
+    archSemaphoreWait(emuStateLock, -1);
+    taken = emuState != EMU_STOPPED;
     if (taken) {
         writeHeld(EMU_PAUSED, 1);
     }
@@ -649,6 +726,7 @@ void emulatorRequestBackStep(int picture)
         }
         backFromCut = rwCut;
         backArrived = 0;
+        recBackShown = 0;
         backFrames = 0;
         backGaveUp = 0;
         /* Set before the state, so the thread woken never runs on forward. */
@@ -706,6 +784,7 @@ int emulatorRewindToVint(UInt32 vintTime)
         backTarget = vintTime;
         backFromCut = rwCut;
         backArrived = 0;
+        recBackShown = 0;
         backFrames = 0;
         backGaveUp = 0;
         /* Set before the state, so the thread woken never runs on forward. */
@@ -739,6 +818,11 @@ int emulatorFrameStopPending(void)
 int emulatorHoldFromPause(void)
 {
     return holdFromPause || rwPauseReq;
+}
+
+int emulatorIsPausedForUser(void)
+{
+    return emuState == EMU_PAUSED || stepActive || holdFromPause || rwPauseReq;
 }
 
 int emulatorChangeStepArmed(void)
@@ -778,6 +862,10 @@ int emulatorIsSingleStepping(void) {
 void emulatorSetState(EmuState state) {
     int pauseOrResume = state == EMU_PAUSED || state == EMU_RUNNING;
 
+    /* A held start stays suspended until its holder resumes it. */
+    if (emuHoldStart && emuState == EMU_SUSPENDED) {
+        return;
+    }
     /* Leaving a pause: an agent may be reading the parked machine. */
     if (emuState == EMU_PAUSED && state != EMU_PAUSED) {
         dbgChangeBegin();
@@ -806,6 +894,10 @@ void emulatorSetState(EmuState state) {
         }
         if (!boardRewindOne()) {
             state = oldState;
+        }
+        else {
+            /* The replay up to the instruction is not shown; its arrival is. */
+            recStepBack = 1;
         }
         
     }
@@ -971,6 +1063,7 @@ static void emulatorThread() {
                        WaitForSync);
 
     archThreadEndEmulationProfile(mmcssHandle);
+    emuStartWaiting = 0;
 
     /* The recorder may have rendered on this thread; its buffers die with it. */
     frameBufferClearDeinterlace();
@@ -1059,6 +1152,19 @@ void emulatorStart(const char* stateName) {
     }
 
     boardSetMachine(machine);
+    boardSetYm2413Oversampling(properties->sound.chip.ym2413Oversampling);
+    boardSetY8950Oversampling(properties->sound.chip.y8950Oversampling);
+    boardSetMoonsoundOversampling(properties->sound.chip.moonsoundOversampling);
+    /* Push the OPLL analog filter cutoffs into the YM2413 global so the
+    ** chip picks them up at create time and Hot-applied changes survive
+    ** machine restarts.  Preset modes resolve to documented Hz values;
+    ** Custom uses the explicit fields the user edited. */
+    {
+        int lpf = 0, hpf = 0;
+        propertiesGetOpllFilterHz(properties->sound.chip.ym2413AnalogFilterMode,
+                                  &properties->sound.chip, &lpf, &hpf);
+        ym2413AnalogFilterSet(lpf, hpf);
+    }
     if (stateName == NULL) {
         ejectBuiltInTwins(properties);
     }
@@ -1070,6 +1176,7 @@ void emulatorStart(const char* stateName) {
     emuStartEvent = archEventCreate(0);
 #ifndef WII
     emuTimer = archCreateTimer(emulatorGetSyncPeriod(), timerCallback);
+    emuTimerParked = 0;
 #endif
 #endif
 
@@ -1083,6 +1190,9 @@ void emulatorStart(const char* stateName) {
     /* The emulation thread is not running: a reverse play step of the last machine ends. */
     rwPhase = 0;
     rwCut = 0;
+    recStepBack = 0;
+    emuWaitGen++;
+    emuStartWaiting = 1;
     writeState(EMU_PAUSED, 0);
     emulationStartFailure = 0;
 
@@ -1100,7 +1210,20 @@ void emulatorStart(const char* stateName) {
 #else
     emuThread = archThreadCreate(emulatorThread, THREAD_PRIO_HIGH);
 
-    archEventWait(emuStartEvent, 3000);
+    /* A held start waits until the machine is parked or has failed; while it loads, the
+    ** thread may send to this one's windows (building a video chip updates the menu). */
+    if (emuThread == NULL) {
+        emuStartWaiting = 0;
+        emulationStartFailure = 1;
+    }
+    else if (emuHoldStart) {
+        if (!archEventWaitDelivering(emuStartEvent, emuThread)) {
+            emulationStartFailure = 1;
+        }
+    }
+    else {
+        archEventWait(emuStartEvent, 3000);
+    }
 
     if (emulationStartFailure) {
         archEmulationStopNotification();
@@ -1110,25 +1233,11 @@ void emulatorStart(const char* stateName) {
     if (emuState != EMU_STOPPED) {
         getDeviceInfo(&deviceInfo);
 
-        boardSetYm2413Oversampling(properties->sound.chip.ym2413Oversampling);
-        boardSetY8950Oversampling(properties->sound.chip.y8950Oversampling);
-        boardSetMoonsoundOversampling(properties->sound.chip.moonsoundOversampling);
-        /* Push the OPLL analog filter cutoffs into the YM2413 global so the
-        ** chip picks them up at create time and Hot-applied changes survive
-        ** machine restarts.  Preset modes resolve to documented Hz values;
-        ** Custom uses the explicit fields the user edited. */
-        {
-            int lpf = 0, hpf = 0;
-            propertiesGetOpllFilterHz(properties->sound.chip.ym2413AnalogFilterMode,
-                                      &properties->sound.chip, &lpf, &hpf);
-            ym2413AnalogFilterSet(lpf, hpf);
-        }
-
         strcpy(properties->emulation.machineName, machine->name);
 
         debuggerNotifyEmulatorStart();
 
-        writeState(EMU_RUNNING, 0);
+        writeState(emuHoldStart ? EMU_SUSPENDED : EMU_RUNNING, 0);
     }
 #endif
 }
@@ -1145,9 +1254,8 @@ void emulatorStop() {
 
     debuggerNotifyEmulatorStop();
 
-    /* Same modal-loop-aware wake as emulatorSuspend: if the emu thread
-    ** is parked in archWaitForAckOrSuspend, signal it so it observes
-    ** the new emuState without running out the wrapper's safety timeout. */
+    /* Same wake as emulatorSuspend: an emu thread waiting for a present ack
+    ** leaves the wait at once and parks at its next WaitForSync. */
     archEmuSuspendSignal();
     while (!emuSuspendFlag) {
         archThreadSleep(1);
@@ -1236,6 +1344,7 @@ static int stayParked(void)
         return 0;
     }
     emuSuspendFlag = 1;
+    emuWaitGen++;
     return 1;
 }
 
@@ -1252,44 +1361,84 @@ int emulatorWaitParked(int timeoutMs)
     return emuState == EMU_PAUSED;
 }
 
-void emulatorSuspend() {
+int emulatorSuspend() {
+    int signalled = 0;
+
     /* Whatever the state: what follows a suspend often changes the machine. */
     dbgChangeBegin();
-    if (emuState != EMU_RUNNING) {
-        return;
+    for (;;) {
+        if (emuState == EMU_PAUSED || emuState == EMU_SUSPENDED) {
+            /* Paused or suspended a moment ago, the thread may still run guest code up to its next
+            ** WaitForSync. Not waited for on that thread, nor during a start: it may send to this one. */
+            if (emuOnThisThread || emuStartWaiting) {
+                return 0;
+            }
+            /* The flag read after the state read, so a flag seen set is one stayParked keeps. */
+            archMemoryBarrier();
+            if (emuSuspendFlag) {
+                return 0;
+            }
+            if (!signalled) {
+                archEmuSuspendSignal();
+                signalled = 1;
+            }
+            archThreadSleep(1);
+            continue;
+        }
+        if (emuState != EMU_RUNNING) {
+            return 0;
+        }
+        RACE_TEST_POINT(RACE_SUSPEND_CHECK);
+        /* Locked: a pause made since the look above is waited for as one. */
+        if (switchState(EMU_RUNNING, EMU_SUSPENDED, 0)) {
+            break;
+        }
     }
-    RACE_TEST_POINT(RACE_SUSPEND_CHECK);
-    /* Locked: a pause made since the look above stays, and nothing is suspended. */
-    if (!switchState(EMU_RUNNING, EMU_SUSPENDED, 0)) {
-        return;
-    }
-    /* Wake the emu thread if it is mid-wait inside
-    ** archWaitForAckOrSuspend so it observes the suspend immediately
-    ** instead of running out the wrapper's safety timeout. The hook
-    ** is a no-op on platforms without modal-loop coupling. */
+    /* An emu thread waiting for a present ack leaves the wait at once and parks
+    ** at its next WaitForSync, instead of running out the ack timeout. */
     archEmuSuspendSignal();
     while (!emuSuspendFlag) {
         archThreadSleep(1);
     }
     archSoundSuspend();
     archMidiEnable(0);
+    return 1;
 }
 
-/* Cancel-cooperative wait used by archWaitForAckOrSuspend. Mirrors the
-** suspend tail of WaitForSync (set emuSuspendFlag, archEventWait on
-** emuSyncEvent until emuState == EMU_RUNNING) so the emu thread can
-** honour a suspend that arrives while it is blocked on a platform
-** event wait. */
+/* While the machine is parked, a tick only has to notice the resume: a 1 ms
+** timer would otherwise wake a paused machine a thousand times a second. */
+#define EMU_PARKED_SYNC_MS 10
+
+static void setTimerParked(int parked)
+{
+#if !defined(NO_TIMERS) && !defined(WII)
+    if (parked != emuTimerParked &&
+        archTimerSetPeriod(emuTimer, parked ? EMU_PARKED_SYNC_MS : emulatorGetSyncPeriod())) {
+        emuTimerParked = parked;
+    }
+#endif
+}
+
+static void waitSyncTick(void)
+{
+    setTimerParked(emuState != EMU_RUNNING && !emuExitFlag);
+    /* Bounded, so a timer lost to a failed switch is retried rather than waited on. */
+    archEventWait(emuSyncEvent, 100);
+}
+
+/* Parked in WaitForSync, waits there for the resume. Elsewhere, such as inside a VDP frame
+** end, returns at once, non-zero unless running: the thread leaves the wait and parks at its
+** next WaitForSync, so nothing saved meanwhile catches a device halfway. */
 int emuWaitForResume(void) {
-    int wasParked = emuSuspendFlag;
-    emuSuspendFlag = 1;
-    /* Inside WaitForSync the thread is still parked when this returns, so the flag stays. */
-    do {
-        while (emuState != EMU_RUNNING && !emuExitFlag) {
-            archEventWait(emuSyncEvent, -1);
-            EMU_TAP_IF_IDLE();
-        }
-    } while (!wasParked && stayParked());
+    if (!emuSuspendFlag) {
+        return emuState != EMU_RUNNING;
+    }
+    emuWaitGen++;
+    while (emuState != EMU_RUNNING && !emuExitFlag) {
+        waitSyncTick();
+        EMU_TAP_IF_IDLE();
+    }
+    setTimerParked(0);
     return emuExitFlag;
 }
 
@@ -1297,9 +1446,13 @@ void emulatorHoldSuspended(int hold) {
     emuHoldSuspended = hold;
 }
 
+void emulatorHoldStart(int hold) {
+    emuHoldStart = hold;
+}
+
 void emulatorResume() {
     /* The suspended thread is parked and does not read it; its clock starts over as it runs. */
-    if (emuState == EMU_SUSPENDED && !emuHoldSuspended) {
+    if (emuState == EMU_SUSPENDED && !emuHoldSuspended && !emuHoldStart) {
         emuSysTime = 0;
     }
     /* Locked: only a suspend ends here, not a state another thread set since. */
@@ -1356,6 +1509,11 @@ void emulatorSetMaxSpeed(int enable) {
 
 int  emulatorGetMaxSpeed() {
     return emuMaxSpeed;
+}
+
+int emulatorIsFastForwarding(void)
+{
+    return emuMaxSpeed || emuMaxEmuSpeed;
 }
 
 void emulatorPlayReverse(int enable)
@@ -1427,7 +1585,9 @@ void emulatorHoldBegin(int reverse)
     }
     archSemaphoreWait(emuStateLock, -1);
     if (emuState == EMU_RUNNING && (frameStopReq || frameStopNow || backStep)) {
-        /* A frame step under way is taken over, and ends as a hold from a pause does. */
+        /* A frame step under way is taken over, and ends as a hold from a pause does;
+        ** max speed is heard then, so it is no longer a step. */
+        stepActive = 0;
         frameStopReq = 0;
         frameStopNow = 0;
         frameStopWait = 0;
@@ -1635,6 +1795,13 @@ int emulatorShownDisplayEnded(int ready, int shown, void (*show)(void* ref), voi
         rwCut = 0;
         rwPhase = 2;
         backArrived = backStep != 0;
+        /* A step back only knows at its end whether this is the frame it stops at. */
+        if (backStep) {
+            recBackShown = 1;
+        }
+        else {
+            recordArrive(1, 0);
+        }
         boardSyncSoon();
         return 1;
     }
@@ -1690,6 +1857,99 @@ static int WaitForSync(int maxSpeed, int breakpointHit)
 /* WaitReverse returns it to have WaitForSync go on as it does when running. */
 #define RW_RUN_ON 0x7fffffff
 
+/* A disk boost goes off and on with every sector; a recording keeps it on until it has
+** been off this long, so its mode does not flutter. */
+#define REC_FAST_HOLD_MS 200
+
+static int recordFast(void)
+{
+    static int    fast;
+    static UInt32 lastFast;
+    UInt32 now = archGetSystemUpTime(1000);
+
+    if (emuMaxSpeed || emuMaxEmuSpeed) {
+        fast = 1;
+        lastFast = now;
+    }
+    else if (fast && now - lastFast >= REC_FAST_HOLD_MS) {
+        fast = 0;
+    }
+    return fast;
+}
+
+/* Holds the mix at normal speed while a recording asks for it, from this thread so it
+** never changes mid-run. Non-zero while the board runs faster than the mix, so the
+** output drops what it cannot play, as in fast-forward. */
+static int recordNormalSpeed(int sliceMs)
+{
+    static int held;
+    int on = sliceMs > 0;
+
+    if (on != held) {
+        held = on;
+        mixerSetRecordFrequency(on ? 3579545 : 0);
+    }
+    return on && emuFrequency > 3579545;
+}
+
+/* Wall ms a sync may hand out while a recording at normal speed holds runs to sliceMs
+** of emulated time; the board converts them at the speed setting. */
+static UInt32 recordNormalLimit(UInt32 diffTime, int sliceMs)
+{
+    UInt32 limit;
+
+    if (sliceMs <= 0) {
+        return diffTime;
+    }
+    limit = (UInt32)((UInt64)sliceMs * 3579545 / emuFrequency);
+    if (limit == 0) {
+        limit = 1;
+    }
+    return diffTime < limit ? diffTime : limit;
+}
+
+/* How long a sync waits for a recording at normal speed to make room; after it the run
+** goes on and the frames that do not fit are dropped. */
+#define REC_ROOM_WAIT_MS 500
+
+/* A recording at normal speed holds the emulation to its encoder's pace: the next run
+** waits for room, until a pause or the exit is asked, or the limit. Non-zero when it
+** waited and is still running, so the time waited is not taken for an overrun. */
+static int recordWaitRoom(int sliceMs)
+{
+    EmuRecordRoomFn fn = emuRecordRoom;
+    UInt32 start;
+
+    if (fn == NULL || sliceMs <= 0 || fn(0)) {
+        return 0;
+    }
+    start = archGetSystemUpTime(1000);
+    while (!fn(10)) {
+        if (emuExitFlag || emuState != EMU_RUNNING) {
+            return 0;
+        }
+        if (archGetSystemUpTime(1000) - start >= REC_ROOM_WAIT_MS) {
+            break;
+        }
+    }
+    return 1;
+}
+
+/* The mode a live recording takes for the run handed out now. */
+static EmuRecMode recordMode(void)
+{
+    if (backStep) {
+        return EMU_REC_BACKSTEP;
+    }
+    if (emulatorDropsStops()) {
+        return EMU_REC_HOLD_REV;
+    }
+    if (stepActive) {
+        return EMU_REC_STEP;
+    }
+    return recordFast() ? EMU_REC_FAST : EMU_REC_FORWARD;
+}
+
 /* Board ticks as the ms a negative WaitForSync result covers, rounded up: the sync
 ** converts them with the board clock, which follows the speed setting. */
 static int rwTicksToMs(UInt32 ticks)
@@ -1712,6 +1972,8 @@ static void takeReversePause(void)
 /* A step back that cannot go on pauses at the sync, on the frame shown. */
 static void backStepGivesUp(void)
 {
+    int ended = 0;
+
     archSemaphoreWait(emuStateLock, -1);
     if (backStep && emuState == EMU_RUNNING) {
         /* A redo that cannot go on leaves the frame found on screen. */
@@ -1720,8 +1982,12 @@ static void backStepGivesUp(void)
         }
         frameStopNow = 1;
         endBackStep();
+        ended = 1;
     }
     archSemaphoreSignal(emuStateLock);
+    if (ended) {
+        recordArrive(recBackShown, 1);
+    }
 }
 
 /* A step back went a frame further, to one it showed or, ranOut, to one it could not reach.
@@ -1795,8 +2061,8 @@ static int rwSlice(UInt32 ticks)
 }
 
 /* One step of reverse play, at the refresh rate: loads a snapshot and runs it on to the end
-** of active display of the frame before the one on screen, or of backTarget's frame for a step
-** to a set frame, where emulatorShownDisplayEnded shows it. */
+** of active display of the frame RW_HOLD_FRAMES back from the one on screen (one back for a step
+** back), or of backTarget's frame for a step to a set frame, where emulatorShownDisplayEnded shows it. */
 static int WaitReverse(void)
 {
     UInt32 period, now, step, due, usual, loadAt;
@@ -1804,6 +2070,7 @@ static int WaitReverse(void)
     int fallback;
     int ranOut = 0;
     int backKind;
+    int back;
 
     boardEnableSnapshots(0);
     if (emuState != EMU_RUNNING || emuExitFlag) {
@@ -1813,7 +2080,7 @@ static int WaitReverse(void)
             rwPhase = 2;
             rwCut = 1;
             rwCutVint = rwShownVint;
-            rwShownVint = rwLo;
+            rwShownVint = rwShortVint;
             /* An early load keeps snapshots that may now lie ahead of the machine. */
             boardRewindForget(boardSystemTime());
         }
@@ -1838,12 +2105,13 @@ static int WaitReverse(void)
             rwCut = 1;
             rwCutVint = rwShownVint;
         }
-        rwShownVint = rwLo;
+        rwShownVint = rwShortVint;
         rwPhase = 2;
         ranOut = 1;
     }
     if (backStep && (backArrived || ranOut) && backStepEnds(ranOut)) {
         rwPhase = 0;
+        recordArrive(recBackShown, 1);
         return RW_RUN_ON;
     }
     backArrived = 0;
@@ -1872,7 +2140,8 @@ static int WaitReverse(void)
     }
 
     /* The source on screen has no end of active display to stop at (it does not tell one,
-    ** as a V9990 does not): 50 ms steps, of which its own frames come out as they may. */
+    ** as a V9990 does not): every 50 ms, RW_HOLD_FRAMES 50 ms snapshots back, of which its own
+    ** frames come out as they may. */
     now = boardSystemTime();
     fallback = (Int32)(now - emuLastVint) < 0 || now - emuLastVint > 2 * period;
     if (backStep) {
@@ -1889,39 +2158,48 @@ static int WaitReverse(void)
 
     if (backStep && backFromCut) {
         /* The cut replay stopped short of the frame on screen, which may lie ahead of the board
-        ** time; taken once, so a step that runs out goes on back from rwLo. */
+        ** time; taken once, so a step that runs out goes on back from rwShortVint. */
         rwShownVint = rwCutVint;
         rwCut = 0;
     }
     else {
         rwShownVint = rwShownSane(now, period);
     }
-    rwLo = rwShownVint - period * 3 / 2;
+    /* Half a frame before the display end to stop at, the first one run past it. */
+    back = backStep ? 1 : RW_HOLD_FRAMES;
+    rwLo = rwShownVint - period * (2 * back + 1) / 2;
+    rwShortVint = rwShownVint - period * 3 / 2;
     rwPhase = 0;
     backFromCut = 0;
 
     /* From before the start of the frame to stop at, so it is drawn whole. A search back to a
     ** screen update runs many steps, so they never ask to start earlier; its replay of the frame
     ** found does. */
-    usual = rwShownVint - period * 5 / 2;
+    usual = rwShownVint - period * (2 * back + 3) / 2;
     backKind = backStep;
     if (backKind == 3) {
         /* Half a frame either side of the target, so only its own display end falls inside. */
         rwLo = backTarget - period / 2;
+        rwShortVint = rwLo;
         usual = backTarget - period * 3 / 2;
     }
     loadAt = fallback || backKind == 2 ? usual : rewindLoadAt(rwLo, usual);
     if (backRedo && loadAt == usual) {
         /* The lead needs nothing earlier: the frame found stays as it is. */
+        int ended = 0;
         archSemaphoreWait(emuStateLock, -1);
         if (backStep && emuState == EMU_RUNNING) {
             frameStopNow = 1;
             endBackStep();
+            ended = 1;
         }
         archSemaphoreSignal(emuStateLock);
+        if (ended) {
+            recordArrive(1, 1);
+        }
         return RW_RUN_ON;
     }
-    if (fallback ? !boardRewind() : !boardRewindTo(loadAt, usual)) {
+    if (fallback ? !boardRewind(back) : !boardRewindTo(loadAt, usual)) {
         /* No snapshot left to restore. Granting emulated time here is what
         ** used to run the guest forward, muted, for as long as the key was
         ** held. Begun from a pause, it pauses there until the key is let go. */
@@ -1962,13 +2240,29 @@ static int WaitForSync(int maxSpeed, int stopCause) {
     static UInt32 cnt = 0;
     UInt32 sysTime;
     UInt32 diffTime;
-    UInt32 syncPeriod;
     static int overflowCount = 0;
     static UInt32 kbdPollCnt = 0;
+    static UInt32 boostYieldTime = 0;
+    static int soundFastForward = 0;
+    int boost;
+    int soundFast;
+    int waited;
+    int recSliceMs;
 
+    boardSetReplaySlice(0);
+    /* A debugger step back has replayed up to its instruction, or was ended by something
+    ** else; first, as anything after may park or pass the stop over. */
+    if (recStepBack && !boardIsSkippingSync()) {
+        recStepBack = 0;
+        recordArrive(1, 1);
+    }
     if (emulatorDropsStops()) {
         int reverseTime = WaitReverse();
         if (reverseTime != RW_RUN_ON) {
+            /* Every run WaitReverse hands out replays from a snapshot, the 50 ms
+            ** fallback steps included. */
+            boardSetReplaySlice(1);
+            recordRun(recordMode());
             return reverseTime;
         }
         /* Breakpoints and watches hit on the way back are passed over, as ever. */
@@ -1993,12 +2287,13 @@ static int WaitForSync(int maxSpeed, int stopCause) {
     }
 
     emuMaxEmuSpeed = maxSpeed;
-
-    syncPeriod = emulatorGetSyncPeriod();
+    boost = emulatorIsFastForwarding();
+    boardThinSnapshots(boost);
     li1 = archGetHiresTimer();
 
     RACE_TEST_POINT(RACE_PARK_DELAY);
     emuSuspendFlag = 1;
+    emuStartWaiting = 0;
 
     /* A breakpoint or watch hit during a step is the one stop to report. */
     if (stopCause == DBG_STOP_NONE && emuSingleStep) {
@@ -2007,10 +2302,11 @@ static int WaitForSync(int maxSpeed, int stopCause) {
     if (stopCause != DBG_STOP_NONE) {
         /* Paused before the notify posts the stop, so whoever it wakes can step again. */
         emuSingleStep = 0;
-        writeState(EMU_PAUSED, 1);
-        archSoundSuspend();
-        archMidiEnable(0);
-        debuggerNotifyEmulatorPauseFor(stopCause);
+        if (takeStop()) {
+            archSoundSuspend();
+            archMidiEnable(0);
+            debuggerNotifyEmulatorPauseFor(stopCause);
+        }
     }
     /* A frame stop only from running: during a suspend it waits for the resume. */
     else if (frameStopNow && takeFrameStop()) {
@@ -2022,6 +2318,7 @@ static int WaitForSync(int maxSpeed, int stopCause) {
     if (emuState != EMU_RUNNING) {
         archEventSet(emuStartEvent);
         emuSysTime = 0;
+        emuWaitGen++;
     }
 
 #ifdef SINGLE_THREADED
@@ -2035,19 +2332,30 @@ static int WaitForSync(int maxSpeed, int stopCause) {
     if (emuUseSynchronousUpdate() == P_EMU_SYNCTOVBLANK) {
         overflowCount += emulatorSyncScreen() ? 0 : 1;
         while ((!emuExitFlag && emuState != EMU_RUNNING) || overflowCount > 0) {
-            archEventWait(emuSyncEvent, -1);
+            waitSyncTick();
             EMU_TAP_IF_IDLE();
+            if (emuState != EMU_RUNNING) {
+                emuWaitGen++;
+            }
 #ifdef NO_TIMERS
             while (timerCallback(NULL) == 0) emuExitFlag |= archPollEvent();
 #endif
             overflowCount--;
         }
     }
-    else if (emuMaxEmuSpeed == BOARD_BOOST_TAPE && emuState == EMU_RUNNING && !emuExitFlag) {
-        /* Do not queue for a sync tick. One tick is handed out every syncPeriod
-        ** ms whatever the host can do, so waiting for one pins the rate at
-        ** slice-per-tick; skipping it lets the tape run out as fast as the host
-        ** manages, which is the whole point of boosting a load. */
+    else if (boost && emuState == EMU_RUNNING && !emuExitFlag) {
+        /* Ticks come every syncPeriod ms whatever the host can do, so waiting for
+        ** one per slice would pin the rate. Every EMU_BOOST_YIELD_MS ms it waits
+        ** for one fresh tick instead, a pending one dropped first. */
+        if (archGetSystemUpTime(1000) - boostYieldTime >= EMU_BOOST_YIELD_MS) {
+            archEventWait(emuSyncEvent, 0);
+#ifdef NO_TIMERS
+            while (timerCallback(NULL) == 0) emuExitFlag |= archPollEvent();
+#endif
+            waitSyncTick();
+            EMU_TAP_IF_IDLE();
+            boostYieldTime = archGetSystemUpTime(1000);
+        }
         overflowCount = 0;
     }
     else {
@@ -2055,9 +2363,12 @@ static int WaitForSync(int maxSpeed, int stopCause) {
 #ifdef NO_TIMERS
             while (timerCallback(NULL) == 0) emuExitFlag |= archPollEvent();
 #endif
-            archEventWait(emuSyncEvent, -1);
+            waitSyncTick();
             EMU_TAP_IF_IDLE();
-            if (((emuMaxSpeed || emuMaxEmuSpeed) && !emuExitFlag) || overflowCount > 0) {
+            if (emuState != EMU_RUNNING) {
+                emuWaitGen++;
+            }
+            if (overflowCount > 0) {
 #ifdef NO_TIMERS
                 while (timerCallback(NULL) == 0) emuExitFlag |= archPollEvent();
 #endif
@@ -2067,12 +2378,27 @@ static int WaitForSync(int maxSpeed, int stopCause) {
         } while (!emuExitFlag && emuState != EMU_RUNNING);
     }
 
+    waited = recordWaitRoom(emuRecNormalMs);
     RACE_TEST_POINT(RACE_PARK_TAIL);
-    /* A pause that came after the loop last looked at the state, or on the tape boost
-    ** branch that does not wait, is waited out here. */
+    /* A pause that came after the loop last looked at the state, or on the boost
+    ** branch that waits only now and then, is waited out here. */
     while (stayParked()) {
-        archEventWait(emuSyncEvent, -1);
+        waitSyncTick();
         EMU_TAP_IF_IDLE();
+        /* Parked after the wait: the time paused is never run. */
+        waited = 0;
+    }
+    setTimerParked(0);
+    /* Read after the last park, so the mix, the sound and the limit on the run agree; a
+    ** recording stopped during the wait leaves the time waited to the overrun rule. */
+    recSliceMs = emuRecNormalMs;
+    if (recSliceMs <= 0) {
+        waited = 0;
+    }
+    soundFast = recordNormalSpeed(recSliceMs) || boost;
+    if (soundFast != soundFastForward) {
+        soundFastForward = soundFast;
+        archSoundSetFastForward(soundFast);
     }
     li2 = archGetHiresTimer();
 
@@ -2094,31 +2420,27 @@ static int WaitForSync(int maxSpeed, int stopCause) {
 
     overflowCount = emulatorGetCpuOverflow() ? 1 : 0;
 #ifdef NO_HIRES_TIMERS
-    if (diffTime > 50U) {
+    if (diffTime > 50U && !waited) {
         overflowCount = 1;
         diffTime = 0;
     }
 #else
-    if (diffTime > 100U) {
+    if (diffTime > 100U && !waited) {
         overflowCount = 1;
         diffTime = 0;
     }
 #endif
-    if (emuMaxEmuSpeed == BOARD_BOOST_TAPE && !emuSingleStep) {
+    if (boost && !emuSingleStep) {
         /* The measured elapsed time is no use without the tick wait: an
         ** iteration can be shorter than the 1 ms clock resolution and would
         ** read as zero. A fixed slice is what the loop runs on instead. */
-        diffTime = EMU_TAPE_SLICE_MS;
+        diffTime = EMU_BOOST_SLICE_MS;
     }
-    else if (emuMaxSpeed || emuMaxEmuSpeed) {
-        diffTime *= EMU_MAXSPEED_FACTOR;
-        if (diffTime > 2 * EMU_MAXSPEED_FACTOR * syncPeriod) {
-            diffTime =  2 * EMU_MAXSPEED_FACTOR * syncPeriod;
-        }
-    }
+    diffTime = recordNormalLimit(diffTime, recSliceMs);
 
     emuUsageCurrent += diffTime;
 
+    recordRun(recordMode());
     return emuExitFlag ? -99 : diffTime;
 }
 #endif

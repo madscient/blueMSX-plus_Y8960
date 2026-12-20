@@ -30,6 +30,7 @@
 */
 #include "Language.h"
 #include "LanguageStrings.h"
+#include "ArchThread.h"
 #include <stdlib.h>
 #include <stdio.h>
 #include <string.h>
@@ -68,7 +69,8 @@ static LanguageStrings langCatalan;
 static LanguageStrings langChineseSimplified;
 static LanguageStrings langChineseTraditional;
 
-static LanguageStrings* ls;
+static LanguageStrings* lsSelected;
+static ARCH_THREAD_LOCAL int englishOnThisThread;
 static EmuLanguageType  lType = EMU_LANG_UNKNOWN;
 
 typedef struct {
@@ -180,7 +182,7 @@ void langInit() {
     langInitEnglish(&langChineseTraditional);
     langInitChineseTraditional(&langChineseTraditional);
     
-    ls = &langEnglish;
+    lsSelected = &langEnglish;
 }
 
 EmuLanguageType langGetLanguage() {
@@ -190,56 +192,56 @@ EmuLanguageType langGetLanguage() {
 int langSetLanguage(EmuLanguageType languageType) {
     switch (languageType) {
     case EMU_LANG_ENGLISH:
-        ls = &langEnglish;
+        lsSelected = &langEnglish;
         break;
     case EMU_LANG_SWEDISH:
-        ls = &langSwedish;
+        lsSelected = &langSwedish;
         break;
     case EMU_LANG_SPANISH:
-        ls = &langSpanish;
+        lsSelected = &langSpanish;
         break;
     case EMU_LANG_JAPANESE:
-        ls = &langJapanese;
+        lsSelected = &langJapanese;
         break;
     case EMU_LANG_KOREAN:
-        ls = &langKorean;
+        lsSelected = &langKorean;
         break;
     case EMU_LANG_PORTUGUESE:
-        ls = &langPortuguese;
+        lsSelected = &langPortuguese;
         break;
     case EMU_LANG_RUSSIAN:
-        ls = &langRussian;
+        lsSelected = &langRussian;
         break;
     case EMU_LANG_FRENCH:
-        ls = &langFrench;
+        lsSelected = &langFrench;
         break;
     case EMU_LANG_DUTCH:
-        ls = &langDutch;
+        lsSelected = &langDutch;
         break;
     case EMU_LANG_ITALIAN:
-        ls = &langItalian;
+        lsSelected = &langItalian;
         break;
     case EMU_LANG_FINNISH:
-        ls = &langFinnish;
+        lsSelected = &langFinnish;
         break;
     case EMU_LANG_GERMAN:
-        ls = &langGerman;
+        lsSelected = &langGerman;
         break;
 
     case EMU_LANG_POLISH:
-        ls = &langPolish;
+        lsSelected = &langPolish;
         break;
 
     case EMU_LANG_CHINESESIMP:
-        ls = &langChineseSimplified;
+        lsSelected = &langChineseSimplified;
         break;
 
     case EMU_LANG_CHINESETRAD:
-        ls = &langChineseTraditional;
+        lsSelected = &langChineseTraditional;
         break;
 
     case EMU_LANG_CATALAN:
-        ls = &langCatalan;
+        lsSelected = &langCatalan;
         break;
 
     default:
@@ -250,6 +252,14 @@ int langSetLanguage(EmuLanguageType languageType) {
 
     return 1;
 }
+
+void langUseEnglishOnThisThread(int english) {
+    englishOnThisThread = english;
+}
+
+/* The language lines below read the selected language, or English while
+** langUseEnglishOnThisThread is on for the calling thread. */
+#define ls (englishOnThisThread ? &langEnglish : lsSelected)
 
 
 //----------------------
@@ -304,6 +314,7 @@ char* langErrorNoCasInZip() { return ls->errorNoCasInZip; }
 char* langErrorUnknownFileType() { return ls->errorUnknownFileType; }
 char* langErrorCartV9968WithV9990() { return ls->errorCartV9968WithV9990; }
 char* langErrorCartTwice() { return ls->errorCartTwice; }
+char* langErrorCartTwiceEthernet() { return ls->errorCartTwiceEthernet; }
 char* langErrorCartBuiltIn() { return ls->errorCartBuiltIn; }
 char* langErrorCartBuiltInRemoved() { return ls->errorCartBuiltInRemoved; }
 char* langErrorDirDiskTooLarge() { return ls->errorDirDiskTooLarge; }
@@ -353,6 +364,9 @@ char* langErrorRecorderRequiresDX12Title() { return ls->errorRecorderRequiresDX1
 char* langInfoRecorderComplete()           { return ls->infoRecorderComplete; }
 char* langInfoToastSaved()                 { return ls->infoToastSaved; }
 char* langInfoToastAlreadyRecording()      { return ls->infoToastAlreadyRecording; }
+char* langErrorRecorderStopped()           { return ls->errorRecorderStopped; }
+char* langInfoRecorderNothingSaved()       { return ls->infoRecorderNothingSaved; }
+char* langErrorRecorderStillSaving()       { return ls->errorRecorderStillSaving; }
 char* langInfoToastMouseConnected()        { return ls->infoToastMouseConnected; }
 char* langInfoToastMouseDisconnected()     { return ls->infoToastMouseDisconnected; }
 char* langPropControlsMouseSens()          { return ls->propControlsMouseSens; }
@@ -380,6 +394,9 @@ char* langPropCaptureCodec()           { return ls->propCaptureCodec; }
 char* langPropCaptureAutoName()        { return ls->propCaptureAutoName; }
 char* langPropCapturePromptName()      { return ls->propCapturePromptName; }
 char* langPropCaptureShowToast()       { return ls->propCaptureShowToast; }
+char* langPropCaptureSpeed()           { return ls->propCaptureSpeed; }
+char* langPropCaptureSpeedShown()      { return ls->propCaptureSpeedShown; }
+char* langPropCaptureSpeedNormal()     { return ls->propCaptureSpeedNormal; }
 
 
 //----------------------
@@ -483,6 +500,7 @@ char* langMenuVideoInSource() { return ls->menuVideoInSource; }
 char* langMenuVideoInBitmap() { return ls->menuVideoInBitmap; }
     
 char* langMenuEthInterface() { return ls->menuEthInterface; }
+char* langMenuEthAcceptOthers() { return ls->menuEthAcceptOthers; }
 
 char* langMenuHelpHelp() { return ls->menuHelpHelp; }
 char* langMenuHelpAbout() { return ls->menuHelpAbout; }
@@ -516,6 +534,7 @@ char* langMenuToolsShortcuts() { return ls->menuToolsShortcuts; }
 char* langMenuToolsCtrlEditor() { return ls->menuToolsCtrlEditor; }
 char* langMenuToolsMixer() { return ls->menuToolsMixer; }
 char* langMenuToolsMixerDetailed() { return ls->menuToolsMixerDetailed; }
+char* langMenuToolsAudioViewer() { return ls->menuToolsAudioViewer; }
 char* langMenuToolsVdpViewer() { return ls->menuToolsVdpViewer; }
 char* langMenuToolsControlDeck() { return ls->menuToolsControlDeck; }
 char* langMenuToolsLoadMemory() { return ls->menuToolsLoadMemory; }
@@ -591,6 +610,8 @@ char* langActivityVerbStepOut() { return ls->activityVerbStepOut; }
 char* langActivityVerbRunUntilStop() { return ls->activityVerbRunUntilStop; }
 char* langActivityVerbBreakClearAll() { return ls->activityVerbBreakClearAll; }
 char* langActivityVerbScreenText() { return ls->activityVerbScreenText; }
+char* langActivityVerbSnapshotDelete() { return ls->activityVerbSnapshotDelete; }
+char* langActivityVerbMemorySave() { return ls->activityVerbMemorySave; }
 char* langMenuToolsDebugger() { return ls->menuToolsDebugger; }
 char* langMenuToolsTrainer() { return ls->menuToolsTrainer; }
 char* langMenuToolsTraceLogger() { return ls->menuToolsTraceLogger; }
@@ -665,6 +686,7 @@ char* langDlgPhysDriveContinue() { return ls->dlgPhysDriveContinue; }
 char* langDlgPhysDriveInUse() { return ls->dlgPhysDriveInUse; }
 char* langDlgPhysDriveFailed() { return ls->dlgPhysDriveFailed; }
 char* langInfoRewindNoMedium() { return ls->infoRewindNoMedium; }
+char* langInfoRewindNoNetwork() { return ls->infoRewindNoNetwork; }
 
 char* langDlgAboutTitle() { return ls->dlgAboutTitle; }
 
@@ -825,6 +847,12 @@ char* langPropSettDefDrive() { return ls->propSettDefDrive; }
 
 char* langPropThemeGB() { return ls->propThemeGB; }
 char* langPropTheme() { return ls->propTheme; }
+char* langPropThemeNone() { return ls->propThemeNone; }
+char* langPropMenuBar() { return ls->propMenuBar; }
+char* langPropMenuBarAlways() { return ls->propMenuBarAlways; }
+char* langPropMenuBarHover() { return ls->propMenuBarHover; }
+char* langPropMenuBarHidden() { return ls->propMenuBarHidden; }
+char* langSysMenuShowMenuBar() { return ls->sysMenuShowMenuBar; }
 
 char* langPropCdromGB() { return ls->propCdromGB; }
 char* langPropCdromMethod() { return ls->propCdromMethod; }
@@ -927,7 +955,7 @@ char* langEnumDiskSvi525Sgl() { return ls->enumDiskSvi525Sgl; }
 char* langEnumDiskSf3Sgl() { return ls->enumDiskSf3Sgl; }
 char* langEnumDiskSize() { return ls->enumDiskSize; }
 char* langEnumDiskFormat() { return ls->enumDiskFormat; }
-char* langEnumDiskFormatUnformatted() { return ls->enumDiskFormatUnformatted; }
+char* langEnumDiskFormatUnformatted(void) { return ls->enumDiskFormatUnformatted; }
 
 
 //----------------------
@@ -1050,6 +1078,7 @@ char* langShortcutCpuStateLoad() { return ls->shortcutCpuStateLoad; }
 char* langShortcutCpuStateSave() { return ls->shortcutCpuStateSave; }
 char* langShortcutCpuStateQload() { return ls->shortcutCpuStateQload; }
 char* langShortcutCpuStateQsave() { return ls->shortcutCpuStateQsave; }
+char* langShortcutCpuStateQsaveUndo() { return ls->shortcutCpuStateQsaveUndo; }
 char* langShortcutAudioCapture() { return ls->shortcutAudioCapture; }
 char* langShortcutScreenshotOrig() { return ls->shortcutScreenshotOrig; }
 char* langShortcutScreenshotSmall() { return ls->shortcutScreenshotSmall; }
@@ -1071,6 +1100,7 @@ char* langShortcutSize8x() { return ls->shortcutSize8x; }
 char* langShortcutSizeFullscreen() { return ls->shortcutSizeFullscreen; }
 char* langShortcutSizeMinimized() { return ls->shortcutSizeMinimized; }
 char* langShortcutToggleFullscren() { return ls->shortcutToggleFullscren; }
+char* langShortcutMenuBarToggle() { return ls->shortcutMenuBarToggle; }
 char* langShortcutVolumeIncrease() { return ls->shortcutVolumeIncrease; }
 char* langShortcutVolumeDecrease() { return ls->shortcutVolumeDecrease; }
 char* langShortcutVolumeMute() { return ls->shortcutVolumeMute; }
@@ -1139,7 +1169,7 @@ char* langRomTypeStandard() { return ls->romTypeStandard; }
 char* langRomTypeMsxdos2() { return "MSXDOS 2"; }
 char* langRomTypeKonamiScc() { return "Konami SCC"; }
 char* langRomTypeManbow2() { return "Manbow 2"; }
-char* langRomTypeMegaFlashRomScc() { return "Mega Flash Rom SCC"; }
+char* langRomTypeMegaFlashRomScc() { return "MegaFlashROM SCC"; }
 char* langRomTypeKonami() { return "Konami"; }
 char* langRomTypeAscii8() { return "ASCII 8"; }
 char* langRomTypeAscii16() { return "ASCII 16"; }
@@ -1159,7 +1189,7 @@ char* langRomTypeSnatcher() { return "The Snatcher"; }
 char* langRomTypeSdSnatcher() { return "SD Snatcher"; }
 char* langRomTypeSccMirrored() { return ls->romTypeSccMirrored; }
 char* langRomTypeSccExtended() { return ls->romTypeSccExtended; }
-char* langRomTypeFmpac() { return "FMPAC (SRAM)"; }
+char* langRomTypeFmpac() { return "FM-PAC (SRAM)"; }
 char* langRomTypeFmpak() { return "FMPAK"; }
 char* langRomTypeKonamiGeneric() { return ls->romTypeKonamiGeneric; }
 char* langRomTypeSuperPierrot() { return "Super Pierrot"; }
@@ -1225,10 +1255,10 @@ char* langRomTypeExtRam512() { return ls->romTypeExtRam512; }
 char* langRomTypeExtRam1mb() { return ls->romTypeExtRam1mb; }
 char* langRomTypeExtRam2mb() { return ls->romTypeExtRam2mb; }
 char* langRomTypeExtRam4mb() { return ls->romTypeExtRam4mb; }
-char* langRomTypeMsxMusic() { return "MSX Music"; }
-char* langRomTypeMsxAudio() { return "MSX Audio"; }
+char* langRomTypeMsxMusic() { return "MSX-MUSIC"; }
+char* langRomTypeMsxAudio() { return "MSX-AUDIO"; }
 char* langRomTypeY8950() { return "Y8950"; }
-char* langRomTypeMoonsound() { return "Moonsound"; }
+char* langRomTypeMoonsound() { return "MoonSound"; }
 char* langRomTypeSvi328Cart() { return ls->romTypeSvi328Cart; }
 char* langRomTypeSvi328Fdc() { return ls->romTypeSvi328Fdc; }
 char* langRomTypeSvi328Prn() { return ls->romTypeSvi328Prn; }
@@ -1306,7 +1336,7 @@ char* langDbgDevIdeGide() { return "GIDE"; }
 char* langDbgDevIdeSviRs() { return "SVI-328 RS IDE"; }
 char* langDbgDevScsiGouda() { return "Gouda SCSI"; }
 char* langDbgDevF4Device() { return ls->dbgDevF4Device; }
-char* langDbgDevFmpac() { return "FMPAC"; }
+char* langDbgDevFmpac() { return "FM-PAC"; }
 char* langDbgDevFmpak() { return "FMPAK"; }
 char* langDbgDevKanji() { return "Kanji"; }
 char* langDbgDevKanji12() { return "Kanji 12"; }
@@ -1316,10 +1346,10 @@ char* langDbgDevKorean90() { return ls->dbgDevKorean90; }
 char* langDbgDevKorean128() { return ls->dbgDevKorean128; }
 char* langDbgDevMegaRam() { return "Mega RAM"; }
 char* langDbgDevFdcMicrosol() { return ls->dbgDevFdcMicrosol; }
-char* langDbgDevMoonsound() { return "Moonsound"; }
-char* langDbgDevMsxAudio() { return "MSX Audio"; }
-char* langDbgDevMsxAudioMidi() { return "MSX Audio MIDI"; }
-char* langDbgDevMsxMusic() { return "MSX Music"; }
+char* langDbgDevMoonsound() { return "MoonSound"; }
+char* langDbgDevMsxAudio() { return "MSX-AUDIO"; }
+char* langDbgDevMsxAudioMidi() { return "MSX-AUDIO MIDI"; }
+char* langDbgDevMsxMusic() { return "MSX-MUSIC"; }
 char* langDbgDevPrinter() { return ls->dbgDevPrinter; }
 char* langDbgDevRs232() { return "RS232"; }
 char* langDbgDevS1990() { return "S1990"; }

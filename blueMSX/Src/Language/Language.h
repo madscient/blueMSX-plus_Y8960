@@ -56,6 +56,9 @@ void langInit();
 
 int langSetLanguage(EmuLanguageType languageType);
 EmuLanguageType langGetLanguage();
+/* Makes the calling thread read the English lines, for text drawn with
+** fonts that have only Western characters. */
+void langUseEnglishOnThisThread(int english);
 EmuLanguageType langFromName(char* name, int translate);
 const char* langToName(EmuLanguageType languageType, int translate);
 EmuLanguageType langGetType(int i);
@@ -113,6 +116,7 @@ char* langErrorNoCasInZip();
 char* langErrorUnknownFileType();
 char* langErrorCartV9968WithV9990();
 char* langErrorCartTwice();
+char* langErrorCartTwiceEthernet();
 char* langErrorCartBuiltIn();
 char* langErrorCartBuiltInRemoved();
 char* langErrorDirDiskTooLarge();
@@ -162,6 +166,9 @@ char* langErrorRecorderRequiresDX12Title();
 char* langInfoRecorderComplete();
 char* langInfoToastSaved();
 char* langInfoToastAlreadyRecording();
+char* langErrorRecorderStopped();
+char* langInfoRecorderNothingSaved();
+char* langErrorRecorderStillSaving();
 char* langInfoToastMouseConnected();
 char* langInfoToastMouseDisconnected();
 char* langPropControlsMouseSens();
@@ -188,6 +195,9 @@ char* langPropCaptureCodec();
 char* langPropCaptureAutoName();
 char* langPropCapturePromptName();
 char* langPropCaptureShowToast();
+char* langPropCaptureSpeed();
+char* langPropCaptureSpeedShown();
+char* langPropCaptureSpeedNormal();
 
 
 //----------------------
@@ -291,6 +301,7 @@ char* langMenuVideoInSource();
 char* langMenuVideoInBitmap();
 
 char* langMenuEthInterface();
+char* langMenuEthAcceptOthers();
 
 char* langMenuHelpHelp();
 char* langMenuHelpAbout();
@@ -324,6 +335,7 @@ char* langMenuToolsShortcuts();
 char* langMenuToolsCtrlEditor();
 char* langMenuToolsMixer();
 char* langMenuToolsMixerDetailed();
+char* langMenuToolsAudioViewer();
 char* langMenuToolsVdpViewer();
 char* langMenuToolsControlDeck();
 char* langMenuToolsLoadMemory();
@@ -399,6 +411,8 @@ char* langActivityVerbStepOut();
 char* langActivityVerbRunUntilStop();
 char* langActivityVerbBreakClearAll();
 char* langActivityVerbScreenText();
+char* langActivityVerbSnapshotDelete();
+char* langActivityVerbMemorySave();
 char* langMenuToolsDebugger();
 char* langMenuToolsTrainer();
 char* langMenuToolsTraceLogger();
@@ -473,6 +487,7 @@ char* langDlgPhysDriveContinue();
 char* langDlgPhysDriveInUse();
 char* langDlgPhysDriveFailed();
 char* langInfoRewindNoMedium();
+char* langInfoRewindNoNetwork();
 
 char* langDlgAboutTitle();
 
@@ -638,6 +653,12 @@ char* langPropSettDefDrive();
 
 char* langPropThemeGB();
 char* langPropTheme();
+char* langPropThemeNone();
+char* langPropMenuBar();
+char* langPropMenuBarAlways();
+char* langPropMenuBarHover();
+char* langPropMenuBarHidden();
+char* langSysMenuShowMenuBar();
 
 char* langPropCdromGB();
 char* langPropCdromMethod();
@@ -741,7 +762,7 @@ char* langEnumDiskSvi525Sgl();
 char* langEnumDiskSf3Sgl();
 char* langEnumDiskSize();
 char* langEnumDiskFormat();
-char* langEnumDiskFormatUnformatted();
+char* langEnumDiskFormatUnformatted(void);
 
 //----------------------
 // Configuration related lines
@@ -858,6 +879,7 @@ char* langShortcutCpuStateLoad();
 char* langShortcutCpuStateSave();
 char* langShortcutCpuStateQload();
 char* langShortcutCpuStateQsave();
+char* langShortcutCpuStateQsaveUndo();
 char* langShortcutAudioCapture();
 char* langShortcutScreenshotOrig();
 char* langShortcutScreenshotSmall();
@@ -879,6 +901,7 @@ char* langShortcutSize8x();
 char* langShortcutSizeMinimized();
 char* langShortcutSizeFullscreen();
 char* langShortcutToggleFullscren();
+char* langShortcutMenuBarToggle();
 char* langShortcutVolumeIncrease();
 char* langShortcutVolumeDecrease();
 char* langShortcutVolumeMute();

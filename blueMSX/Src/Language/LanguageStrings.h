@@ -86,6 +86,7 @@ typedef struct {
     char* errorUnknownFileType;
     char* errorCartV9968WithV9990;
     char* errorCartTwice;
+    char* errorCartTwiceEthernet;
     char* errorCartBuiltIn;               /* %s = chip name */
     char* errorCartBuiltInRemoved;        /* %s = chip name */
     char* errorDirDiskTooLarge;
@@ -137,6 +138,9 @@ typedef struct {
     char* infoRecorderComplete;
     char* infoToastSaved;
     char* infoToastAlreadyRecording;
+    char* errorRecorderStopped;
+    char* infoRecorderNothingSaved;
+    char* errorRecorderStillSaving;
     char* dlgRecorderPickTitle;
     char* dlgRecorderPickSourceCap;
     char* dlgRecorderPickOutputMp4;
@@ -162,6 +166,9 @@ typedef struct {
     char* propCaptureAutoName;
     char* propCapturePromptName;
     char* propCaptureShowToast;
+    char* propCaptureSpeed;
+    char* propCaptureSpeedShown;
+    char* propCaptureSpeedNormal;
 
 
     //----------------------
@@ -265,6 +272,7 @@ typedef struct {
     char* menuVideoInBitmap;
     
     char* menuEthInterface;
+    char* menuEthAcceptOthers;
 
     char* menuHelpHelp;
     char* menuHelpAbout;
@@ -299,6 +307,7 @@ typedef struct {
     char* menuToolsCtrlEditor;
     char* menuToolsMixer;
     char* menuToolsMixerDetailed;
+    char* menuToolsAudioViewer;
     char* menuToolsVdpViewer;
     char* menuToolsControlDeck;
     char* menuToolsLoadMemory;
@@ -374,6 +383,8 @@ typedef struct {
     char* activityVerbRunUntilStop;
     char* activityVerbBreakClearAll;
     char* activityVerbScreenText;
+    char* activityVerbSnapshotDelete;
+    char* activityVerbMemorySave;
     char* menuToolsDebugger;
     char* menuToolsTrainer;
     char* menuToolsTraceLogger;
@@ -448,6 +459,7 @@ typedef struct {
     char* dlgPhysDriveInUse;
     char* dlgPhysDriveFailed;
     char* infoRewindNoMedium;
+    char* infoRewindNoNetwork;
 
     char* dlgAboutTitle;
 
@@ -613,6 +625,12 @@ typedef struct {
 
     char* propThemeGB;
     char* propTheme;
+    char* propThemeNone;
+    char* propMenuBar;
+    char* propMenuBarAlways;
+    char* propMenuBarHover;
+    char* propMenuBarHidden;
+    char* sysMenuShowMenuBar;
 
     char* propCdromGB;
     char* propCdromMethod;
@@ -834,6 +852,7 @@ typedef struct {
     char* shortcutCpuStateSave;
     char* shortcutCpuStateQload;
     char* shortcutCpuStateQsave;
+    char* shortcutCpuStateQsaveUndo;
     char* shortcutAudioCapture;
     char* shortcutScreenshotOrig;
     char* shortcutScreenshotSmall;
@@ -855,6 +874,7 @@ typedef struct {
     char* shortcutSizeFullscreen;
     char* shortcutSizeMinimized;
     char* shortcutToggleFullscren;
+    char* shortcutMenuBarToggle;
     char* shortcutVolumeIncrease;
     char* shortcutVolumeDecrease;
     char* shortcutVolumeMute;

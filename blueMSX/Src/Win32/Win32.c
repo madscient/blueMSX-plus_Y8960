@@ -51,6 +51,8 @@
 #include "VideoRender.h"
 #include "CommandLine.h"
 #include "RomTypeList.h"
+#include "V9990.h"
+#include "romMapperV9968Cart.h"
 #include "GameReader.h"
 #include "ArchDialog.h"
 #include "Language.h"
@@ -83,6 +85,9 @@
 #include "Win32Menu.h"
 #include "ImGui/ImGuiWindow.h"
 #include "ImGui/ControlDeck/ControlDeck.h"
+#include "ImGui/DetailedMixer/DetailedMixer.h"
+#include "ImGui/AudioViewer/AudioViewer.h"
+#include "ImGui/VdpViewer/VdpViewer.h"
 #include "Win32FileDialog.h"
 #include "Win32TextUtf8.h"
 #include "ArchMenu.h"
@@ -811,16 +816,17 @@ static LRESULT CALLBACK win32DarkSubclassProc(HWND hwnd, UINT msg, WPARAM wp, LP
     return DefSubclassProc(hwnd, msg, wp, lp);
 }
 
-/* STATIC/GROUPBOX/TabControl owner-paint; List/Tree get explicit colors;
-   combo DarkMode_CFD; rest DarkMode_Explorer. */
+/* STATIC/GROUPBOX/TabControl owner-paint; ListView/Tree get explicit colors;
+   combo DarkMode_CFD; rest (ListBox too) DarkMode_Explorer. */
 static BOOL CALLBACK win32DarkApplyChild(HWND child, LPARAM lp) {
     BOOL dark = (BOOL)lp;
     wchar_t className[64];
     if (GetClassNameW(child, className, (int)_countof(className)) <= 0) return TRUE;
 
     /* Per-window opt-in for the dark visual style is required for every
-    ** themed common control on Windows 10 1809+. */
-    win32AllowDarkForWindow(child, dark);
+    ** themed common control on Windows 10 1809+. A ListBox opted in paints
+    ** its selected row white on white; its theme alone keeps the scroll bar dark. */
+    win32AllowDarkForWindow(child, dark && lstrcmpiW(className, L"ListBox") != 0);
 
     if (lstrcmpiW(className, L"STATIC") == 0) {
         return TRUE;
@@ -1650,17 +1656,28 @@ static BOOL_DLG_RET CALLBACK tapePosDlg(HWND hDlg, UINT iMsg, WPARAM wParam, LPA
             {
                 wchar_t wbuf[64];
                 LVCOLUMNW lvcw = {0};
+                RECT lr;
+                int  totalW, posW, typeW;
                 lvcw.mask     = LVCF_FMT | LVCF_WIDTH | LVCF_TEXT | LVCF_SUBITEM;
                 lvcw.fmt      = LVCFMT_LEFT;
                 lvcw.pszText  = wbuf;
+
+                /* Proportional columns (Position:Type:Name = 95:65:105)
+                ** so they grow with the dialog at high DPI. */
+                GetClientRect(hwnd, &lr);
+                totalW = lr.right - lr.left - GetSystemMetrics(SM_CXVSCROLL);
+                if (totalW < 200) totalW = 200;
+                posW  = totalW * 95 / 265;
+                typeW = totalW * 65 / 265;
+
                 Utf8ToWide(langDlgTabPosition(), wbuf, _countof(wbuf));
-                lvcw.cx = 95;
+                lvcw.cx = posW;
                 SendMessageW(hwnd, LVM_INSERTCOLUMNW, 0, (LPARAM)&lvcw);
                 Utf8ToWide(langDlgTabType(), wbuf, _countof(wbuf));
-                lvcw.cx = 65;
+                lvcw.cx = typeW;
                 SendMessageW(hwnd, LVM_INSERTCOLUMNW, 1, (LPARAM)&lvcw);
                 Utf8ToWide(langDlgTabFilename(), wbuf, _countof(wbuf));
-                lvcw.cx = 105;
+                lvcw.cx = totalW - posW - typeW;
                 SendMessageW(hwnd, LVM_INSERTCOLUMNW, 2, (LPARAM)&lvcw);
             }
         }
@@ -1890,6 +1907,8 @@ static void releaseAllHeldActions(void)
     controlDeckDropHolds();
 }
 
+static void menuBarToggle(void);
+
 static void checkKeyUp(Shortcuts* s, ShotcutHotkey key)
 {
     heldActionRelease(HELD_ACTION_MAX_SPEED, hotkeySetSlotMask(key, &s->emuSpeedFull, 1));
@@ -1972,6 +1991,7 @@ static void checkKeyUp(Shortcuts* s, ShotcutHotkey key)
     if (hotkeyEq(key, s->windowSizeMinimized))          actionWindowSizeMinimized();
     if (hotkeyEq(key, s->windowSizeFullscreen))         actionWindowSizeFullscreen();
     if (hotkeyEq(key, s->windowSizeFullscreenToggle))   actionFullscreenToggle();
+    if (hotkeyEq(key, s->menuBarToggle))                menuBarToggle();
     if (hotkeyEq(key, s->resetSoft))                    actionEmuResetSoft();
     if (hotkeyEq(key, s->resetHard))                    actionEmuResetHard();
     if (hotkeyEq(key, s->resetClean))                   actionEmuResetClean();
@@ -2145,7 +2165,7 @@ static void flashProblemShow(int problem, char* fileName)
 #define TIMER_THEME                         17
 #define TIMER_MENUUPDATE                    18
 #define TIMER_CLIP_REGION                   19
-#define TIMER_FULLSCREEN_MENU               21
+#define TIMER_MENU_HOVER                    21
 
 void  PatchDiskSetBusy(int driveId, int busy);
 
@@ -2168,7 +2188,13 @@ typedef struct {
     int      rgnEnable;
     HMENU hMenu;
     int showMenu;
+    /* The strip was shown by the shortcut or the system menu and stays until
+    ** toggled off or one of its menus closes. */
+    int menuPinned;
     int trackMenu;
+    /* The run state and replay state the menus were last built for. */
+    int menuEmuState;
+    int menuLogVideo;
     int showDialog;
     BITMAPINFO bmInfo;
     DiskQuickviewWindow dskWnd;
@@ -2185,6 +2211,9 @@ typedef struct {
     int minimized;
     /* Started with /hidden: never shown, silent, and no dialogs. */
     int hidden;
+    /* /topmost and /title, for this run only. */
+    int topmost;
+    char title[256];
     /* The start the command line asked for is over; later ones may fail and be retried. */
     int firstStartDone;
     /* /exitafter and /screenshot. Zero frames means run until told to stop. */
@@ -2455,6 +2484,8 @@ void archShowPropertiesDialog(PropPage  startPane) {
         if (muted) {
             *mute = before;
         }
+        /* After every page has applied: the driver and the filter come from different pages. */
+        propVideoFitFilter(pProperties);
         propSave(pProperties);
         *mute = now;
         emuCommandLineDropOverridesExcept(muted ? mute : NULL);
@@ -2597,13 +2628,11 @@ void enterDialogShow() {
     ** suspend cycle around it only causes a WASAPI click. */
     if (pProperties->video.driver != P_VIDEO_DRVGDI &&
         pProperties->video.driver != P_VIDEO_DRVDIRECTX_D3D12) {
-        if (emulatorGetState() == EMU_RUNNING) {
-            emulatorSuspend();
-            DirectXSetGDISurface();
+        int suspended = emulatorSuspend();
+
+        DirectXSetGDISurface();
+        if (suspended) {
             emulatorResume();
-        }
-        else {
-            DirectXSetGDISurface();
         }
     }
     enterModalLoop();
@@ -2627,8 +2656,6 @@ void exitDialogShow() {
         SetEvent(st.ddrawAckEvent);
     }
 }
-
-static void commandLineReport(const char* message);
 
 static BoardDeviceFile deviceFilesPending[16];
 static int             deviceFilesPendingCount;
@@ -2744,48 +2771,181 @@ static void deviceFilesFlush(void)
     }
 }
 
+static int menuLogVideoState(void) {
+    return boardCaptureIsRecording() ? 1 : boardCaptureIsPlaying() ? 2 : 0;
+}
+
+/* Rebuilds the menus for emuState and shows or hides the menu bar, nothing more. */
+static void menuRebuild(int show, int emuState) {
+    int logVideo = menuLogVideoState();
+
+    st.menuEmuState = emuState;
+    st.menuLogVideo = logVideo;
+
+    menuUpdate(pProperties,
+               st.shortcuts,
+               emuState == EMU_RUNNING,
+               emuState == EMU_STOPPED,
+               mixerIsLogging(st.mixer),
+               logVideo,
+               fileExist(pProperties->filehistory.quicksave, NULL),
+               boardGetType() == BOARD_MSX);
+
+    st.showMenu = menuShow(show);
+}
+
+static int themeOwnerIsNone(void) {
+    return themeIsNone(st.themePageOwner);
+}
+
+/* The menu strip is laid over the screen and shown only on demand, instead of
+** having a row of its own. */
+static int menuIsOverlay(void) {
+    return pProperties->video.windowSize == P_VIDEO_SIZEFULLSCREEN ||
+           (themeOwnerIsNone() && pProperties->settings.menuBarMode != P_MENUBAR_ALWAYS);
+}
+
+/* The overlaid strip opens when the cursor rests at the top edge. */
+static int menuHoverEnabled(void) {
+    return pProperties->video.windowSize == P_VIDEO_SIZEFULLSCREEN ||
+           (themeOwnerIsNone() && pProperties->settings.menuBarMode == P_MENUBAR_HOVER);
+}
+
 void updateMenu(int show) {
     int doDelay = show;
-    int enableSpecial = 1;
     int emuState = emulatorGetState();
 
-    if (pProperties->video.windowSize != P_VIDEO_SIZEFULLSCREEN) {
+    if (!menuIsOverlay() || st.menuPinned) {
         show = 1;
     }
 
     /* DirectXSetGDISurface (DDraw FlipToGDISurface) needs the emulator
-       paused; D3D12 / GDI don't, and skipping the suspend avoids an
-       audible WASAPI click on every Properties apply. */
+       paused, and only in full screen; skipping the suspend otherwise
+       avoids an audible WASAPI click on every menu show. */
     int ddrawNeedsFlip = doDelay
+                         && pProperties->video.windowSize == P_VIDEO_SIZEFULLSCREEN
                          && pProperties->video.driver != P_VIDEO_DRVGDI
                          && pProperties->video.driver != P_VIDEO_DRVDIRECTX_D3D12;
 
+    int suspended = 0;
+
     if (ddrawNeedsFlip) {
-        emulatorSuspend();
+        suspended = emulatorSuspend();
         DirectXSetGDISurface();
     }
 
-    if (boardGetType() != BOARD_MSX) {
-        enableSpecial = 0;
-    }
+    menuRebuild(show, emuState);
 
-    menuUpdate(pProperties, 
-               st.shortcuts,
-               emuState == EMU_RUNNING, 
-               emuState == EMU_STOPPED, 
-               mixerIsLogging(st.mixer),
-               boardCaptureIsRecording() ? 1 : boardCaptureIsPlaying() ? 2 : 0,
-               fileExist(pProperties->filehistory.quicksave, NULL),
-               enableSpecial);
-
-    st.showMenu = menuShow(show);
-
-    if (ddrawNeedsFlip) {
+    if (suspended) {
         emulatorResume();
     }
 
-    if (pProperties->video.windowSize == P_VIDEO_SIZEFULLSCREEN) {
+    /* A window in the background must not start hiding the cursor. */
+    if (menuIsOverlay() &&
+        (show || pProperties->video.windowSize == P_VIDEO_SIZEFULLSCREEN ||
+         GetForegroundWindow() == st.hwnd)) {
         mouseEmuActivate(!show);
+    }
+}
+
+static int menuHoverBand(void) {
+    return MulDiv(8, win32QueryWindowDpi(st.hwnd), 96);
+}
+
+/* A window also counts the bottom of its caption as the top edge: aiming at
+** the edge often lands the cursor tip a pixel or two above the client. */
+static int menuCursorOnCaptionEdge(POINT screen, POINT client) {
+    return client.y < 0 && client.y >= -menuHoverBand() &&
+           SendMessage(st.hwnd, WM_NCHITTEST, 0,
+                       MAKELPARAM(screen.x, screen.y)) == HTCAPTION;
+}
+
+/* Whether the cursor is on the shown strip or close enough below it to keep
+** it open. */
+static int menuCursorKeepsStrip(void) {
+    POINT screen;
+    POINT pt;
+    RECT rc;
+
+    GetCursorPos(&screen);
+    pt = screen;
+    ScreenToClient(st.hwnd, &pt);
+    if (pt.y > archMenuStripHeight() + 4) {
+        return 0;
+    }
+    if (pProperties->video.windowSize == P_VIDEO_SIZEFULLSCREEN) {
+        return 1;
+    }
+    GetClientRect(st.hwnd, &rc);
+    return pt.x >= 0 && pt.x < rc.right &&
+           (pt.y >= 0 || menuCursorOnCaptionEdge(screen, pt));
+}
+
+/* Shows the overlaid strip while the cursor is at the top edge and hides it
+** once the cursor leaves. */
+static void menuHoverPoll(void) {
+    POINT pt;
+    POINT screen;
+    RECT rc;
+    HWND under;
+
+    if (!menuHoverEnabled() || st.trackMenu) {
+        return;
+    }
+    if (st.showMenu) {
+        if (!st.menuPinned && !menuCursorKeepsStrip()) {
+            updateMenu(0);
+        }
+        return;
+    }
+
+    GetCursorPos(&screen);
+    pt = screen;
+    ScreenToClient(st.hwnd, &pt);
+    if (pt.y >= menuHoverBand() ||
+        (pt.y < 0 && (pProperties->video.windowSize == P_VIDEO_SIZEFULLSCREEN ||
+                      !menuCursorOnCaptionEdge(screen, pt)))) {
+        return;
+    }
+    if (pProperties->video.windowSize != P_VIDEO_SIZEFULLSCREEN) {
+        GetClientRect(st.hwnd, &rc);
+        under = WindowFromPoint(screen);
+        if (pt.x < 0 || pt.x >= rc.right || st.showDialog ||
+            (under != st.hwnd && !IsChild(st.hwnd, under)) ||
+            GetForegroundWindow() != st.hwnd) {
+            return;
+        }
+    }
+    updateMenu(1);
+}
+
+static void menuBarToggle(void) {
+    if (!menuIsOverlay()) {
+        return;
+    }
+    st.menuPinned = !st.showMenu;
+    updateMenu(st.menuPinned);
+}
+
+#define IDM_SYS_SHOWMENUBAR 0x0E10
+
+/* The system menu offers the strip while it is laid over the screen in a
+** window, the only place where it has a caption. Rebuilt on every open so the
+** label follows the language. */
+static void sysMenuSync(HMENU sys) {
+    int count;
+
+    if (GetMenuState(sys, IDM_SYS_SHOWMENUBAR, MF_BYCOMMAND) != (UINT)-1) {
+        DeleteMenu(sys, IDM_SYS_SHOWMENUBAR, MF_BYCOMMAND);
+        count = GetMenuItemCount(sys);
+        if (count > 0 && (GetMenuState(sys, count - 1, MF_BYPOSITION) & MF_SEPARATOR)) {
+            DeleteMenu(sys, count - 1, MF_BYPOSITION);
+        }
+    }
+    if (menuIsOverlay() && pProperties->video.windowSize != P_VIDEO_SIZEFULLSCREEN) {
+        AppendMenuU(sys, MF_SEPARATOR, 0, NULL);
+        AppendMenuU(sys, MF_STRING | (st.showMenu ? MF_CHECKED : MF_UNCHECKED),
+                    IDM_SYS_SHOWMENUBAR, langSysMenuShowMenuBar());
     }
 }
 
@@ -2870,11 +3030,13 @@ static void drawThemeOnEmuArea(HWND hwnd, HDC hdc, ThemePageDrawFn drawFn) {
         dstW = r.right;
         dstH = r.bottom;
     }
-    drawFn(st.themePageActive, hMemDC);
-    StretchBlt(hdc, 0, 0, dstW, dstH,
-               hMemDC, 0, 0,
-               st.themePageActive->width,
-               st.themePageActive->height, SRCCOPY);
+    if (st.themePageActive != NULL) {
+        drawFn(st.themePageActive, hMemDC);
+        StretchBlt(hdc, 0, 0, dstW, dstH,
+                   hMemDC, 0, 0,
+                   st.themePageActive->width,
+                   st.themePageActive->height, SRCCOPY);
+    }
     SelectObject(hMemDC, oldBmp);
     DeleteDC(hMemDC);
 }
@@ -2937,14 +3099,23 @@ static int msxVisibleHeight(Properties* props)
     }
 }
 
-/* Classic / Classic Dark own a real title bar and refresh it from the
-   100 ms poller.  Keyed on the page actually shown, not the selected
+/* The built-in themes put the machine and media in the caption and refresh it
+   from the 100 ms poller.  Keyed on the page actually shown, not the selected
    theme: at x1 a theme with no "small" page falls back to Classic. */
-static int themePageOwnerIsClassic(void)
+static int themeOwnerShowsMediaTitle(void)
 {
-    return st.themePageOwner != NULL &&
-           (strcmp(st.themePageOwner->name, "Classic") == 0 ||
-            strcmp(st.themePageOwner->name, "Classic Dark") == 0);
+    return st.themePageOwner != NULL && st.themePageOwner->path[0] == 0;
+}
+
+static ThemeCollection** createBuiltinThemeList(void)
+{
+    ThemeCollection* builtins[4];
+
+    builtins[0] = themeClassicCreate();
+    builtins[1] = themeClassicCreateDark();
+    builtins[2] = themeNoneCreate();
+    builtins[3] = NULL;
+    return createThemeList(builtins);
 }
 
 void themeSet(char* themeName, int forceMatch) {
@@ -2993,6 +3164,7 @@ void themeSet(char* themeName, int forceMatch) {
            the XML display name, and writing the placeholder back to INI
            used to silently fall back to Classic on next launch. */
         themeCollectionEnsureLoaded(tc);
+        themeNoneSyncMenuBar(tc);
         strcpy(pProperties->settings.themeName, tc->name);
 
         st.themePageOwner = tc;
@@ -3064,7 +3236,7 @@ void themeSet(char* themeName, int forceMatch) {
             w = rc.right - rc.left;
             h = rc.bottom - rc.top;
         }
-        z  = HWND_NOTOPMOST;
+        z  = st.topmost ? HWND_TOPMOST : HWND_NOTOPMOST;
 
         if (pProperties->video.windowSize == P_VIDEO_SIZEX2) {
             ew = appConfigGetInt("screen.normal.width", 640);
@@ -3085,7 +3257,8 @@ void themeSet(char* themeName, int forceMatch) {
         st.hBitmap = CreateCompatibleBitmap(st.hdc, 640, 480);
     }
     
-    if (!themePageOwnerIsClassic()) SetWindowTextU(st.hwnd, "  blueMSX+");
+    if (st.title[0] != 0) SetWindowTextU(st.hwnd, st.title);
+    else if (!themeOwnerShowsMediaTitle()) SetWindowTextU(st.hwnd, "  blueMSX+");
 
     if (st.rgnData != NULL) {
 //        SetWindowRgn(st.hwnd, NULL, TRUE);
@@ -3228,7 +3401,7 @@ void archUpdateWindow() {
                                                 pProperties->video.driver == P_VIDEO_DRVDIRECTX_VIDEO);
 
             if (rv != DXE_OK) {
-                MessageBoxU(NULL, langErrorEnterFullscreen(), langErrorTitle(), MB_OK);
+                MessageBoxU(st.hwnd, langErrorEnterFullscreen(), langErrorTitle(), MB_OK);
                 if (pProperties->video.driver == P_VIDEO_DRVDIRECTX_D3D12)
                     D3D12ExitFullscreenMode();
                 else
@@ -3258,10 +3431,15 @@ void archUpdateWindow() {
                                               pProperties->video.driver == P_VIDEO_DRVDIRECTX_VIDEO, 
                                               pProperties->video.driver == P_VIDEO_DRVDIRECTX_VIDEO);
             if (rv != DXE_OK) {
-                MessageBoxU(NULL, langErrorDirectXFailed(), langErrorTitle(), MB_OK);
+                MessageBoxU(st.hwnd, langErrorDirectXFailed(), langErrorTitle(), MB_OK);
                 pProperties->video.driver = P_VIDEO_DRVGDI;
             }
         }
+    }
+
+    /* After the fallback above, so a run that ends up on GDI keeps its filter. */
+    if (propVideoFitFilter(pProperties)) {
+        videoUpdateAll(st.pVideo, pProperties);
     }
 
     if (st.rgnData != NULL) {
@@ -3272,19 +3450,18 @@ void archUpdateWindow() {
     st.rgnEnable = -1;
     setClipRegion(0);
     themeSet(pProperties->settings.themeName, 1);
+    st.menuPinned = 0;
     updateMenu(0);
 
     /* Re-own open aux theme windows (Mixer etc.) for the new fullscreen /
     ** windowed state; they live in static caches, not st.themeList. */
     archWindowApplyOwnershipAll();
 
-    /* Poll cursor position in fullscreen so the menu strip auto-shows
-       on top-edge hover and auto-hides on cursor leave, regardless of
-       whether mouse messages route through emuHwnd or menuHwnd. */
-    if (pProperties->video.windowSize == P_VIDEO_SIZEFULLSCREEN) {
-        SetTimer(st.hwnd, TIMER_FULLSCREEN_MENU, 100, NULL);
+    /* Polled, because mouse messages may go to emuHwnd or menuHwnd. */
+    if (menuIsOverlay()) {
+        SetTimer(st.hwnd, TIMER_MENU_HOVER, 100, NULL);
     } else {
-        KillTimer(st.hwnd, TIMER_FULLSCREEN_MENU);
+        KillTimer(st.hwnd, TIMER_MENU_HOVER);
     }
 
     {
@@ -3328,7 +3505,8 @@ void archUpdateWindow() {
     if (liveSurvivesTransition &&
         (pProperties->video.driver != P_VIDEO_DRVDIRECTX_D3D12 || !dx12Ready))
     {
-        recorderStopLive();
+        recorderRequestStop(pProperties->video.driver != P_VIDEO_DRVDIRECTX_D3D12
+                            ? REC_STOP_DRIVER_CHANGED : REC_STOP_CAPTURE_LOST);
     }
 
     emulatorResume();
@@ -3508,6 +3686,12 @@ int archScreenCaptureToFile(ScreenCaptureType type, const char* fname)
     }
     createScreenShotWritten(type == SC_LARGE, NULL, 1, fname, &wrote);
     return wrote;
+}
+
+void* archScreenCapturePng(ScreenCaptureType type, int* size)
+{
+    *size = 0;
+    return createScreenShot(type == SC_LARGE, size, 1);
 }
 
 static LRESULT CALLBACK emuWndProc(HWND hwnd, UINT iMsg, WPARAM wParam, LPARAM lParam) 
@@ -3881,6 +4065,10 @@ static LRESULT CALLBACK wndProc(HWND hwnd, UINT iMsg, WPARAM wParam, LPARAM lPar
         if ((wParam & 0xFFF0) == SC_KEYMENU) {
             return 0;
         }
+        if ((wParam & 0xFFF0) == IDM_SYS_SHOWMENUBAR) {
+            menuBarToggle();
+            return 0;
+        }
         switch(wParam) {
         case SC_MAXIMIZE:
             vdpSetDisplayEnable(1);
@@ -3922,6 +4110,12 @@ static LRESULT CALLBACK wndProc(HWND hwnd, UINT iMsg, WPARAM wParam, LPARAM lPar
         mouseEmuActivate(1);
         break;
 
+    case WM_INITMENUPOPUP:
+        if (HIWORD(lParam)) {
+            sysMenuSync(GetSystemMenu(hwnd, FALSE));
+        }
+        break;
+
     case WM_ENTERMENULOOP:
         /* The loop swallows the key-up, and stopping reverse play resumes
         ** the sound device, which must happen before the suspend below. */
@@ -3935,7 +4129,8 @@ static LRESULT CALLBACK wndProc(HWND hwnd, UINT iMsg, WPARAM wParam, LPARAM lPar
     case WM_EXITMENULOOP:
         {
             int moreMenu;
-            
+            int fromStrip = menuStripPopupIsOpen();
+
             if (!st.minimized) {
                 emuWindowDraw(0);
             }
@@ -3944,8 +4139,13 @@ static LRESULT CALLBACK wndProc(HWND hwnd, UINT iMsg, WPARAM wParam, LPARAM lPar
                 mouseEmuActivate(1);
                 //KillTimer(st.hwnd, TIMER_MENUUPDATE);
                 emulatorResume();
-                updateMenu(0);
-                if (pProperties->video.windowSize == P_VIDEO_SIZEFULLSCREEN) {
+                /* A menu of the strip closed; other popups leave a pinned strip. */
+                if (fromStrip) {
+                    st.menuPinned = 0;
+                }
+                /* Hiding a strip the cursor is still on would only bring it back. */
+                updateMenu(menuHoverEnabled() && menuCursorKeepsStrip());
+                if (menuIsOverlay()) {
                     PostMessage(hwnd, WM_LBUTTONDOWN, 0, 0);
                     PostMessage(hwnd, WM_LBUTTONUP, 0, 0);
                 }
@@ -3984,7 +4184,8 @@ static LRESULT CALLBACK wndProc(HWND hwnd, UINT iMsg, WPARAM wParam, LPARAM lPar
             menuRebuildForDpi(LOWORD(wParam));
 
             /* Rebuild built-ins (path=="") in place; drop externals so
-               themeSet below lazy-reloads them at the new DPI. */
+               themeSet below lazy-reloads them at the new DPI. Open theme
+               windows keep their old-DPI pages. */
             if (st.themeList) {
                 for (int i = 0; st.themeList[i] != NULL; i++) {
                     ThemeCollection* tc = st.themeList[i];
@@ -4104,16 +4305,7 @@ static LRESULT CALLBACK wndProc(HWND hwnd, UINT iMsg, WPARAM wParam, LPARAM lPar
                 TrackMouseEvent(&tme);
             }
         }
-        if (pProperties->video.windowSize == P_VIDEO_SIZEFULLSCREEN) {
-            /* Show on cursor at top edge, auto-hide on cursor leaving menu strip. */
-            int menuStripH = archMenuStripHeight();
-            int y = HIWORD(lParam);
-            if (y < 8) {
-                if (!st.showMenu) updateMenu(1);
-            } else if (y > menuStripH + 4) {
-                if (st.showMenu) updateMenu(0);
-            }
-        }
+        menuHoverPoll();
         archWindowMove();
         SetTimer(hwnd, TIMER_THEME, 250, NULL);
 
@@ -4148,7 +4340,7 @@ static LRESULT CALLBACK wndProc(HWND hwnd, UINT iMsg, WPARAM wParam, LPARAM lPar
                     themePageMouseButtonDown(st.themePageActive, hdc, pt.x, pt.y);
                     ReleaseDC(hwnd, hdc);
                 }
-                if (st.showMenu && pProperties->video.windowSize == P_VIDEO_SIZEFULLSCREEN) {
+                if (st.showMenu && menuIsOverlay()) {
                     updateMenu(0);
                 }
             }
@@ -4172,21 +4364,8 @@ static LRESULT CALLBACK wndProc(HWND hwnd, UINT iMsg, WPARAM wParam, LPARAM lPar
 
     case WM_TIMER:
         switch (wParam) {
-        case TIMER_FULLSCREEN_MENU:
-            /* st.trackMenu = popup submenu is open; skip the poll so we
-               don't toggle mouseEmuActivate and re-hide the cursor. */
-            if (pProperties->video.windowSize == P_VIDEO_SIZEFULLSCREEN
-                && !st.trackMenu) {
-                POINT pt;
-                int menuStripH = archMenuStripHeight();
-                GetCursorPos(&pt);
-                ScreenToClient(hwnd, &pt);
-                if (pt.y < 8) {
-                    if (!st.showMenu) updateMenu(1);
-                } else if (pt.y > menuStripH + 4) {
-                    if (st.showMenu) updateMenu(0);
-                }
-            }
+        case TIMER_MENU_HOVER:
+            menuHoverPoll();
             break;
 
         case TIMER_CLIP_REGION:
@@ -4194,6 +4373,15 @@ static LRESULT CALLBACK wndProc(HWND hwnd, UINT iMsg, WPARAM wParam, LPARAM lPar
             break;
 
         case TIMER_STATUSBAR_UPDATE:
+            /* Run or replay state changes that rebuilt no menu are followed here, outside
+            ** menus and modal boxes. */
+            if (!st.trackMenu && st.showDialog == 0 && IsWindowEnabled(hwnd)) {
+                int emuState = emulatorGetState();
+                if (emuState != EMU_SUSPENDED &&
+                    (emuState != st.menuEmuState || menuLogVideoState() != st.menuLogVideo)) {
+                    menuRebuild(st.showMenu, emuState);
+                }
+            }
             if (!st.minimized) {
                 static UInt32 resetCnt = 0;
                 HDC hdc = GetDC(hwnd);
@@ -4208,9 +4396,9 @@ static LRESULT CALLBACK wndProc(HWND hwnd, UINT iMsg, WPARAM wParam, LPARAM lPar
                     }
                 }
 
-                /* Classic / Classic Dark drive their full title from this
+                /* The built-in themes drive their full title from this
                    100ms poller; other themes set theirs at theme change. */
-                if (themePageOwnerIsClassic()) {
+                if (st.title[0] == 0 && themeOwnerShowsMediaTitle()) {
                     themeClassicTitlebarUpdate(hwnd);
                 }
 
@@ -4392,8 +4580,10 @@ static LRESULT CALLBACK wndProc(HWND hwnd, UINT iMsg, WPARAM wParam, LPARAM lPar
                 HBITMAP hBitmap = (HBITMAP)SelectObject(hMemDC, st.hBitmap);
 
                 if (pProperties->video.windowSize != P_VIDEO_SIZEFULLSCREEN) {
-                    themePageDraw(st.themePageActive, hMemDC, NULL);
-                    BitBlt(hdc, 0, 0, st.themePageActive->width, st.themePageActive->height, hMemDC, 0, 0, SRCCOPY);
+                    if (st.themePageActive != NULL) {
+                        themePageDraw(st.themePageActive, hMemDC, NULL);
+                        BitBlt(hdc, 0, 0, st.themePageActive->width, st.themePageActive->height, hMemDC, 0, 0, SRCCOPY);
+                    }
                     SelectObject(hMemDC, hBitmap);
                     DeleteDC(hMemDC);
                 }
@@ -4406,11 +4596,13 @@ static LRESULT CALLBACK wndProc(HWND hwnd, UINT iMsg, WPARAM wParam, LPARAM lPar
                         drv == P_VIDEO_DRVDIRECTX) {
                         RECT r;
                         GetClientRect(hwnd, &r);
-                        themePageDraw(st.themePageActive, hMemDC, NULL);
-                        StretchBlt(hdc, 0, 0, r.right, r.bottom,
-                                   hMemDC, 0, 0,
-                                   st.themePageActive->width,
-                                   st.themePageActive->height, SRCCOPY);
+                        if (st.themePageActive != NULL) {
+                            themePageDraw(st.themePageActive, hMemDC, NULL);
+                            StretchBlt(hdc, 0, 0, r.right, r.bottom,
+                                       hMemDC, 0, 0,
+                                       st.themePageActive->width,
+                                       st.themePageActive->height, SRCCOPY);
+                        }
                         SelectObject(hMemDC, hBitmap);
                         DeleteDC(hMemDC);
                     } else {
@@ -4434,9 +4626,23 @@ static LRESULT CALLBACK wndProc(HWND hwnd, UINT iMsg, WPARAM wParam, LPARAM lPar
             return 0;
         }
         emulatorStop();
+        /* Before the destroy, which leads to the exit: an unfinished MP4 cannot be played. */
+        recorderFinishForExit();
         /* Before the destroy: in fullscreen it takes the deck, owned by this window, first. */
         controlDeckAppExit();
+        imguiToolAppExit();
         DestroyWindow(hwnd);
+        return 0;
+
+    case WM_RECORDER_EVENT:
+        recorderOnEvent((unsigned)wParam, (int)lParam);
+        return 0;
+
+    case WM_ENDSESSION:
+        /* The process is ended once this returns: finish the file first. */
+        if (wParam) {
+            recorderFinishForExit();
+        }
         return 0;
 
     case WM_QUERYENDSESSION:
@@ -4538,7 +4744,6 @@ void updateEmuWindow() {
     }
 }
 
-static void commandLineReport(const char* message);
 static void commandLineFail(const char* message);
 
 static char launchDir[512];
@@ -5013,14 +5218,9 @@ static int commandLinePrintLists(char* cmdLine)
     }
 
     if (emuCheckFlagArgument(cmdLine, "listthemes")) {
-        ThemeCollection* builtins[3];
-        ThemeCollection** themeList;
+        ThemeCollection** themeList = createBuiltinThemeList();
         int i;
 
-        builtins[0] = themeClassicCreate();
-        builtins[1] = themeClassicCreateDark();
-        builtins[2] = NULL;
-        themeList = createThemeList(builtins);
         for (i = 0; themeList != NULL && themeList[i] != NULL; i++) {
             sprintf(line, "%s\r\n", themeList[i]->name);
             consoleWrite(line);
@@ -5033,21 +5233,38 @@ static int commandLinePrintLists(char* cmdLine)
 
 /* A rejected line has to reach whoever typed it even from a shortcut, so this
 ** falls back to a box. */
-static void commandLineReport(const char* message)
+void commandLineReport(const char* message)
 {
     char text[700];
+    const char* line = message;
 
     if (message == NULL || message[0] == 0) {
         return;
     }
 
-    _snprintf(text, sizeof(text) - 1, "blueMSX+: %s\r\n", message);
-    text[sizeof(text) - 1] = 0;
-    /* This goes to the error stream, or a redirected listing would collect the
-    ** complaint too. */
-    if (!consoleWriteTo(STD_ERROR_HANDLE, text) && !st.hidden) {
-        /* Not langErrorTitle(): the language table is not built this early. */
-        MessageBoxU(NULL, message, "blueMSX+", MB_OK | MB_ICONERROR);
+    /* Every line is named, so a message of several lines stays told apart from
+    ** the output of other programs. */
+    while (*line != 0) {
+        const char* end = strchr(line, '\n');
+        int length = end != NULL ? (int)(end - line) : (int)strlen(line);
+
+        if (length > 0 && line[length - 1] == '\r') {
+            length--;
+        }
+        if (length > 0) {
+            _snprintf(text, sizeof(text) - 1, "blueMSX+: %.*s\r\n", length, line);
+            text[sizeof(text) - 1] = 0;
+            /* This goes to the error stream, or a redirected listing would collect
+            ** the complaint too. */
+            if (!consoleWriteTo(STD_ERROR_HANDLE, text)) {
+                if (!st.hidden) {
+                    /* Not langErrorTitle(): the language table is not built this early. */
+                    MessageBoxU(NULL, message, "blueMSX+", MB_OK | MB_ICONERROR);
+                }
+                return;
+            }
+        }
+        line = end != NULL ? end + 1 : line + strlen(line);
     }
 }
 
@@ -5256,6 +5473,13 @@ WINAPI WinMain(HINSTANCE hInst, HINSTANCE hPrevInst, PSTR szLine, int iShow)
     }
 
     st.hidden = emuCheckFlagArgument(szLine, "hidden");
+    st.topmost = emuCheckFlagArgument(szLine, "topmost");
+    {
+        char* title = emuCheckValueArgument(szLine, "title");
+        if (title != NULL) {
+            strncpy(st.title, title, sizeof(st.title) - 1);
+        }
+    }
 
     /* This is done first, because everything below moves to the exe directory. */
     if (GetCurrentDirectoryU(sizeof(launchDir) - 1, launchDir) == 0 || launchDir[0] == 0) {
@@ -5457,13 +5681,18 @@ WINAPI WinMain(HINSTANCE hInst, HINSTANCE hPrevInst, PSTR szLine, int iShow)
     }
 
     /* Nothing a hidden run does may wait on a person: files get their
-    ** automatic names, no toast pops up, and full screen would show. */
+    ** automatic names, no saved-file toast pops up (other notices go to the
+    ** error stream), and full screen would show. */
     if (st.hidden) {
         emuCommandLineOverrideInt(&pProperties->capture.audioPromptFilename, 0);
         emuCommandLineOverrideInt(&pProperties->capture.videoPromptFilename, 0);
         emuCommandLineOverrideInt(&pProperties->capture.screenshotPromptFilename, 0);
         emuCommandLineOverrideInt(&pProperties->capture.replayPromptFilename, 0);
         emuCommandLineOverrideInt(&pProperties->capture.showCompletionToast, 0);
+        /* A tool window a test opens or closes is not what the user left open. */
+        emuCommandLineOverrideInt(&pProperties->detailedMixer.open, pProperties->detailedMixer.open);
+        emuCommandLineOverrideInt(&pProperties->audioViewer.open, pProperties->audioViewer.open);
+        emuCommandLineOverrideInt(&pProperties->vdpViewer.open, pProperties->vdpViewer.open);
         if (pProperties->video.windowSize == P_VIDEO_SIZEFULLSCREEN) {
             emuCommandLineOverrideInt(&pProperties->video.windowSize, P_VIDEO_SIZEX2);
         }
@@ -5647,6 +5876,9 @@ WINAPI WinMain(HINSTANCE hInst, HINSTANCE hPrevInst, PSTR szLine, int iShow)
     /* No text is typed here, so no IME context: its toggle keys arrive as plain keys. */
     ImmAssociateContext(st.hwnd, NULL);
 
+    /* The window's own copy of the system menu, the one sysMenuSync can edit. */
+    GetSystemMenu(st.hwnd, FALSE);
+
     /* Main window is not a dialog so it doesn't go through win32CommonApplyDark.
     ** Apply the immersive dark titlebar directly. */
     win32ApplyDarkTitle(st.hwnd);
@@ -5821,13 +6053,7 @@ WINAPI WinMain(HINSTANCE hInst, HINSTANCE hPrevInst, PSTR szLine, int iShow)
     /* The theme list is built before the machine starts, so a bad /theme name
     ** is refused first. */
     st.themePageActive = NULL;
-    {
-        ThemeCollection* builtins[3];
-        builtins[0] = themeClassicCreate();
-        builtins[1] = themeClassicCreateDark();
-        builtins[2] = NULL;
-        st.themeList = createThemeList(builtins);
-    }
+    st.themeList = createBuiltinThemeList();
     checkThemeArgument(szLine);
 
     if (emuTryStartWithArguments(pProperties, szLine, NULL) < 0) {
@@ -5855,6 +6081,18 @@ WINAPI WinMain(HINSTANCE hInst, HINSTANCE hPrevInst, PSTR szLine, int iShow)
         /* Open at the last exit; a hidden run has no one to use it. */
         if (pProperties->controlDeck.open) {
             controlDeckShow();
+        }
+        if (pProperties->detailedMixer.open) {
+            detailedMixerShow();
+        }
+        if (pProperties->audioViewer.open) {
+            audioViewerShow();
+        }
+        if (pProperties->vdpViewer.open) {
+            vdpViewerShow();
+        }
+        if (pProperties->detailedMixer.open || pProperties->audioViewer.open || pProperties->vdpViewer.open) {
+            SetForegroundWindow(st.hwnd);   /* the keyboard stays with the emulator */
         }
     }
 
@@ -5934,9 +6172,7 @@ WINAPI WinMain(HINSTANCE hInst, HINSTANCE hPrevInst, PSTR szLine, int iShow)
         /* Covers record-end paths that never hit emulatorStop (RLE buffer
         ** overflow inside boardCaptureUInt8); no-op when nothing pending. */
         actionReplayFlushCompletionToast();
-        if (!st.hidden) {
-            actionDirMemoryNotice();
-        }
+        actionDirMemoryNotice();
         deviceFilesFlush();
     }
 
@@ -6002,7 +6238,7 @@ void archShowHelpDialog()
         rv = ShellExecute(getMainHwnd(), "open", "blueMSX.chm", NULL, NULL, SW_SHOWNORMAL);
     }
     if (rv <= (HINSTANCE)32) {
-        MessageBoxU(NULL, langErrorNoHelp(), langErrorTitle(), MB_OK);
+        MessageBoxU(st.hwnd, langErrorNoHelp(), langErrorTitle(), MB_OK);
     }
 }
 
@@ -6014,21 +6250,63 @@ void archShowAboutDialog()
 }
 
 void archShowNoRomInZipDialog() {
+    if (st.hidden) {
+        commandLineReport(langErrorNoRomInZip());
+        return;
+    }
     enterDialogShow();
-    MessageBoxU(NULL, langErrorNoRomInZip(), langErrorTitle(), MB_OK);
+    MessageBoxU(st.hwnd, langErrorNoRomInZip(), langErrorTitle(), MB_OK);
     exitDialogShow();
 }
 
 void archShowNoDiskInZipDialog() {
+    if (st.hidden) {
+        commandLineReport(langErrorNoDskInZip());
+        return;
+    }
     enterDialogShow();
-    MessageBoxU(NULL, langErrorNoDskInZip(), langErrorTitle(), MB_OK);
+    MessageBoxU(st.hwnd, langErrorNoDskInZip(), langErrorTitle(), MB_OK);
     exitDialogShow();
 }
 
 void archShowNoCasInZipDialog() {
+    if (st.hidden) {
+        commandLineReport(langErrorNoCasInZip());
+        return;
+    }
     enterDialogShow();
-    MessageBoxU(NULL, langErrorNoCasInZip(), langErrorTitle(), MB_OK);
+    MessageBoxU(st.hwnd, langErrorNoCasInZip(), langErrorTitle(), MB_OK);
     exitDialogShow();
+}
+
+int archCartClashRefused(Properties* pProperties, int cartNo, int romType, const char* cartName)
+{
+    /* Stopped, the properties are what the next start builds; running, the device must be in. */
+    int other = pProperties->media.carts[cartNo ^ 1].type, stopped = emulatorGetState() == EMU_STOPPED;
+    int clash = romType == ROM_V9968CART ? (other == ROM_GFX9000 || other == ROM_VIDEO9000) && (stopped || v9990IsPresent()) :
+                (romType == ROM_GFX9000 || romType == ROM_VIDEO9000) && other == ROM_V9968CART &&
+                (stopped || romMapperV9968CartIsPresent());
+    /* A second Y8960 or V9990 is refused by name alone: left in its slot, it
+    ** could take the device from the first one when the machine is rebuilt. */
+    int v9990 = (romType == ROM_GFX9000 || romType == ROM_VIDEO9000) && (other == ROM_GFX9000 || other == ROM_VIDEO9000);
+    CartTwin chip = romTypeListCartTwin(romType, romTypeListCartFromName(cartName) == romType, other,
+                                        pProperties->emulation.machineName);
+    int twin = (romType == ROM_Y8960 && other == ROM_Y8960) || v9990 || chip != CART_TWIN_NONE;
+    if (clash || twin) {
+        char text[1024];
+        _snprintf(text, sizeof(text) - 1, romTypeListCartTwinText(romType, chip),
+                  v9990 ? "GFX9000/Video9000" : chip != CART_TWIN_NONE ? romTypeToString(romType) : "Y8960");
+        text[sizeof(text) - 1] = '\0';
+        if (archUnattended()) {
+            commandLineReport(twin ? text : langErrorCartV9968WithV9990());
+        }
+        else {
+            enterDialogShow();
+            MessageBoxU(getMainHwnd(), twin ? text : langErrorCartV9968WithV9990(), langErrorTitle(), MB_OK | MB_ICONERROR);
+            exitDialogShow();
+        }
+    }
+    return clash || twin;
 }
 
 void archShowUnknownFileTypeDialog(const char* fileName) {
@@ -6037,7 +6315,7 @@ void archShowUnknownFileTypeDialog(const char* fileName) {
     _snprintf(body, sizeof(body) - 1, "%s\n\n%s", langErrorUnknownFileType(), fileName);
     body[sizeof(body) - 1] = 0;
     enterDialogShow();
-    MessageBoxU(NULL, body, langErrorTitle(), MB_OK | MB_ICONERROR);
+    MessageBoxU(st.hwnd, body, langErrorTitle(), MB_OK | MB_ICONERROR);
     exitDialogShow();
 }
 
@@ -6060,7 +6338,7 @@ void archShowDirDiskSkippedDialog(int tooLarge, int onlineOnly, int subDirs) {
         return;
     }
     enterDialogShow();
-    MessageBoxU(NULL, msg, langMenuDiskDirInsert(), MB_OK | MB_ICONWARNING);
+    MessageBoxU(st.hwnd, msg, langMenuDiskDirInsert(), MB_OK | MB_ICONWARNING);
     exitDialogShow();
 }
 
@@ -6077,7 +6355,7 @@ void archShowDirUnreadable(const char* directory) {
     exitDialogShow();
 }
 
-int archDirUnattended(void) {
+int archUnattended(void) {
     return st.hidden;
 }
 
@@ -6138,10 +6416,6 @@ int archAskDirHostError(const char* directory) {
 }
 
 void archShowDirStateLoaded(void) {
-    if (st.hidden) {
-        commandLineReport(langInfoDirWriteState());
-        return;
-    }
     archCaptureToastInfo(langInfoDirWriteState());
 }
 
@@ -7114,7 +7388,7 @@ void archShowKeyboardEditor()
     }
 
     if (tc[hs] == NULL) {
-        MessageBoxU(NULL, langErrorKeyboardThemeMissing(), langErrorTitle(), MB_ICONERROR | MB_OK);
+        MessageBoxU(st.hwnd, langErrorKeyboardThemeMissing(), langErrorTitle(), MB_ICONERROR | MB_OK);
     }
     else {
         HWND hTheme;
@@ -7205,7 +7479,7 @@ void archShowMixer()
     }
 
     if (tc[hs] == NULL) {
-        MessageBoxU(NULL, langErrorMixerThemeMissing(), langErrorTitle(), MB_ICONERROR | MB_OK);
+        MessageBoxU(st.hwnd, langErrorMixerThemeMissing(), langErrorTitle(), MB_ICONERROR | MB_OK);
     }
     else {
         themeCollectionOpenWindow(tc[hs], hash);
@@ -7542,9 +7816,6 @@ char* archFilenameGetOpenRom(Properties* properties, int cartSlot, RomType* romT
     fileName = openRomFile(getMainHwnd(), title, extensionList, defaultDir, 1, defautExtension, selectedExtension, romType);
     exitDialogShow();
     SetCurrentDirectoryU(st.pCurDir);
-    if (fileName != NULL && menuCartClashRefused(properties, cartSlot, *romType, fileName)) {
-        return NULL;
-    }
 
     return fileName;
 }
@@ -7691,14 +7962,38 @@ void archQuit() {
     PostMessage(getMainHwnd(), WM_CLOSE, 0, 0);
 }
 
+/* Nonzero when a hidden run cannot ask which file of the zip to use. entry is
+** the option naming one, given along with file, or NULL when there is none. */
+static int zipChoiceUnattended(const char* zipName, const char* entry, const char* file)
+{
+    char text[700];
+
+    if (!st.hidden) {
+        return 0;
+    }
+    if (entry != NULL) {
+        snprintf(text, sizeof(text), "%s holds several files to choose from; name one with %s "
+                 "along with %s", zipName, entry, file);
+    }
+    else {
+        snprintf(text, sizeof(text), "%s holds several files to choose from", zipName);
+    }
+    commandLineReport(text);
+    return 1;
+}
+
 char* archFilenameGetOpenAnyZip(Properties* properties, const char* fname, const char* fileList, int count, int* autostart, int* romType)
 {
     static char filename[512];
     ZipFileDlgInfo dlgInfo;
 
+    if (zipChoiceUnattended(fname, NULL, NULL)) {
+        return NULL;
+    }
+
     sprintf(dlgInfo.title, "%s", langDlgLoadRomDskCas());
     sprintf(dlgInfo.description, "%s", langDlgLoadRomDskCasDesc());
-    strcpy(dlgInfo.zipFileName, filename);
+    strcpy(dlgInfo.zipFileName, fname);
     dlgInfo.fileList = fileList;
     dlgInfo.fileListCount = count;
     dlgInfo.autoReset = properties->diskdrive.autostartA || properties->cartridge.autoReset || *autostart;
@@ -7722,6 +8017,11 @@ char* archFilenameGetOpenDiskZip(Properties* properties, int drive, const char* 
 {
     static char filename[512];
     ZipFileDlgInfo dlgInfo;
+
+    if (zipChoiceUnattended(fname, drive == 0 ? "/diskAzip" : drive == 1 ? "/diskBzip" : NULL,
+                            drive == 0 ? "/diskA" : "/diskB")) {
+        return NULL;
+    }
 
     sprintf(dlgInfo.title, "%s", langDlgLoadDsk());
     sprintf(dlgInfo.description, "%s", langDlgLoadDskDesc());
@@ -7750,6 +8050,10 @@ char* archFilenameGetOpenCasZip(Properties* properties, const char* fname, const
     static char filename[512];
     ZipFileDlgInfo dlgInfo;
 
+    if (zipChoiceUnattended(fname, "/caszip", "/cas")) {
+        return NULL;
+    }
+
     sprintf(dlgInfo.title, "%s", langDlgLoadCas());
     sprintf(dlgInfo.description, "%s", langDlgLoadCasDesc());
     strcpy(dlgInfo.zipFileName, fname);
@@ -7776,6 +8080,10 @@ char* archFilenameGetOpenRomZip(Properties* properties, int cartSlot, const char
 {
     static char filename[512];
     ZipFileDlgInfo dlgInfo;
+
+    if (zipChoiceUnattended(fname, cartSlot == 0 ? "/rom1zip" : "/rom2zip", cartSlot == 0 ? "/rom1" : "/rom2")) {
+        return NULL;
+    }
 
     sprintf(dlgInfo.title, "%s", langDlgLoadRom());
     sprintf(dlgInfo.description, "%s", langDlgLoadRomDesc());
@@ -7814,20 +8122,24 @@ void archApplyFileTypeRegistration(int enable) {
 
 
 /* Opt out of EcoQoS while the priority boost is on so hybrid-CPU
-** schedulers keep us on P-cores; Win10/11 only. */
+** schedulers keep us on P-cores. Timer throttling is always opted out of:
+** Windows 11 need not keep a 1-2 ms period for a hidden, silent process. */
 void archApplyGameSchedulerPolicy(int enable) {
     PROCESS_POWER_THROTTLING_STATE pt;
     ZeroMemory(&pt, sizeof(pt));
-    pt.Version = PROCESS_POWER_THROTTLING_CURRENT_VERSION;
+    pt.Version     = PROCESS_POWER_THROTTLING_CURRENT_VERSION;
+    pt.ControlMask = PROCESS_POWER_THROTTLING_IGNORE_TIMER_RESOLUTION;
+    pt.StateMask   = 0;  /* each ControlMask bit with 0 here = never throttled */
     if (enable) {
-        pt.ControlMask = PROCESS_POWER_THROTTLING_EXECUTION_SPEED;
-        pt.StateMask   = 0;  /* 0 = explicitly disable throttling */
-    } else {
-        pt.ControlMask = 0;  /* 0/0 = reset to system default */
-        pt.StateMask   = 0;
+        pt.ControlMask |= PROCESS_POWER_THROTTLING_EXECUTION_SPEED;
     }
-    SetProcessInformation(GetCurrentProcess(), ProcessPowerThrottling,
-                          &pt, sizeof(pt));
+    if (!SetProcessInformation(GetCurrentProcess(), ProcessPowerThrottling,
+                               &pt, sizeof(pt))) {
+        /* Windows 10 may reject the timer bit, and with it the whole call. */
+        pt.ControlMask &= ~PROCESS_POWER_THROTTLING_IGNORE_TIMER_RESOLUTION;
+        SetProcessInformation(GetCurrentProcess(), ProcessPowerThrottling,
+                              &pt, sizeof(pt));
+    }
 }
 
 
@@ -7879,10 +8191,8 @@ void archEmuSuspendSignal(void) {
     if (st.suspendCancelEvent) SetEvent(st.suspendCancelEvent);
 }
 
-/* Suspend-cooperative wait for the emu-thread ack event: raw
-** WaitForSingleObject(ack, timeout) would burn the full timeout when the
-** main thread is parked in a modal loop, so a suspend signal here
-** short-circuits the wait and defers to emuWaitForResume. */
+/* Ack wait that a suspend signal cuts short, so a modal loop on the main
+** thread does not cost the full timeout: see emuWaitForResume for the outcome. */
 int archWaitForAckOrSuspend(void* ackEvent, int timeoutMs) {
     HANDLE events[2] = { (HANDLE)ackEvent, st.suspendCancelEvent };
     for (;;) {
@@ -7894,8 +8204,8 @@ int archWaitForAckOrSuspend(void* ackEvent, int timeoutMs) {
             ** during emuWaitForResume can re-trigger this branch. */
             ResetEvent(st.suspendCancelEvent);
             if (emuWaitForResume()) {
-                /* emulatorStop set emuExitFlag while we were parked --
-                ** abandon the ack wait so the emu thread can exit. */
+                /* An exit, or a suspend the thread takes at its next
+                ** WaitForSync: abandon the ack wait. */
                 return ARCH_WAIT_TIMEOUT;
             }
             /* Resumed; loop back to wait for the real ack. */
@@ -7907,8 +8217,8 @@ int archWaitForAckOrSuspend(void* ackEvent, int timeoutMs) {
     }
 }
 
-/* Emu thread only. A draw that misses the ack timeout is left pending and the
-** emulator runs on its own timer until the ack arrives, so a stalled present
+/* Emu thread only. A draw that misses the ack timeout or that a suspend cuts short is left
+** pending and the emulator runs on its own timer until the ack arrives, so a stalled present
 ** freezes the screen but not the emulation or the sound. */
 #define DRAW_ACK_TIMEOUT_MS     50      /* below the 100 ms Emulator.c discards */
 #define DRAW_ACK_GIVE_UP_MS     5000    /* lost-ack safety net */
@@ -8003,7 +8313,11 @@ void archReplaySaveFailure(const char* fileName) {
     ** video" looks empty/broken without any clue why. */
     _snprintf_s(buf, sizeof(buf), _TRUNCATE, langErrorRecorderSaveReplay(),
                 fileName ? fileName : "");
-    MessageBoxU(NULL, buf, langErrorRecorderTitle(), MB_ICONERROR | MB_OK);
+    if (st.hidden) {
+        commandLineReport(buf);
+        return;
+    }
+    MessageBoxU(st.hwnd, buf, langErrorRecorderTitle(), MB_ICONERROR | MB_OK);
 }
 
 void archReplayMissing(const char* fileName) {
@@ -8012,7 +8326,11 @@ void archReplayMissing(const char* fileName) {
     ** Surface a modal warning instead of silently stopping the emulator. */
     _snprintf_s(buf, sizeof(buf), _TRUNCATE, langErrorRecorderReplayMissing(),
                 (fileName && fileName[0]) ? fileName : "");
-    MessageBoxU(NULL, buf, langErrorRecorderTitle(), MB_ICONWARNING | MB_OK);
+    if (st.hidden) {
+        commandLineReport(buf);
+        return;
+    }
+    MessageBoxU(st.hwnd, buf, langErrorRecorderTitle(), MB_ICONWARNING | MB_OK);
 }
 
 void archPumpEmuDisplay(void) {
@@ -8042,6 +8360,11 @@ void archCaptureToastSaved(const char* savedPath) {
 }
 
 void archCaptureToastInfo(const char* message) {
+    /* The toast is a window of its own and would show in a hidden run. */
+    if (st.hidden) {
+        commandLineReport(message);
+        return;
+    }
     toastShowMessage(getMainHwnd(), getEmuHwnd(), message);
 }
 
@@ -8073,11 +8396,12 @@ void archMinimizeWindow() {
     }
 }
 
-/* A minimized window stops drawing to save CPU, unless an agent may ask for the screen.
-** The window's state comes from WM_SIZE. */
+/* A minimized window stops drawing to save CPU, unless an agent may ask for the screen
+** or a live recording takes the frames. The window's state comes from WM_SIZE. */
 void updateMinimizedDrawing(void)
 {
-    vdpSetDisplayEnable(!st.minimized || ctrlGateLevel() != CTRL_GATE_OFF);
+    vdpSetDisplayEnable(!st.minimized || ctrlGateLevel() != CTRL_GATE_OFF ||
+                        recorderIsLiveRecording());
 }
 
 void archCloseWindow() {

@@ -87,6 +87,7 @@ void langInitPolish(LanguageStrings* ls)
     ls->errorUnknownFileType    = "Nie można otworzyć pliku: nieznany typ pliku.";
     ls->errorCartV9968WithV9990 = "Kartridża V9968 nie można włożyć razem z GFX9000 ani Video9000, ponieważ oba przejmują obraz. Najpierw wyjmij drugi kartridż.";
     ls->errorCartTwice          = "Kartridża %s nie można włożyć do obu gniazd jednocześnie, ponieważ oba używałyby tych samych portów I/O. Najpierw wyjmij drugi kartridż.";
+    ls->errorCartTwiceEthernet  = "Kartridża %s nie można włożyć do obu gniazd jednocześnie, ponieważ oba używałyby tego samego interfejsu Ethernet. Najpierw wyjmij drugi kartridż.";
     ls->errorCartBuiltIn        = "Ta maszyna ma wbudowany %s; nie można go włożyć jako kartridża.";
     ls->errorCartBuiltInRemoved = "Ta maszyna ma wbudowany %s; kartridż został wyjęty.";
     ls->errorDirDiskTooLarge    = "Liczba plików, które nie zmieściły się na dysku i zostały pominięte: %d.";
@@ -136,6 +137,9 @@ void langInitPolish(LanguageStrings* ls)
     ls->infoRecorderComplete    = "Plik wideo zapisany:\n  %s";
     ls->infoToastSaved          = "Zapisano: %s";
     ls->infoToastAlreadyRecording   = "Już nagrywa";
+    ls->errorRecorderStopped        = "Nagrywanie wideo przerwane z powodu błędu";
+    ls->infoRecorderNothingSaved    = "Nic nie zostało nagrane, więc nie zapisano pliku.";
+    ls->errorRecorderStillSaving    = "Nagranie wideo jest wciąż zapisywane, więc nie można renderować powtórki do wideo.";
     ls->infoToastMouseConnected    = "Mysz PC podłączona do MSX";
     ls->infoToastMouseDisconnected = "Mysz PC odłączona od MSX";
     ls->propControlsMouseSens      = "Czułość:";
@@ -163,6 +167,9 @@ void langInitPolish(LanguageStrings* ls)
     ls->propCaptureAutoName         = "Automatyczna nazwa pliku";
     ls->propCapturePromptName       = "Pytaj o nazwę pliku";
     ls->propCaptureShowToast        = "Pokaż powiadomienie po zakończeniu";
+    ls->propCaptureSpeed            = "Przy innej prędkości emulacji:";
+    ls->propCaptureSpeedShown       = "Nagraj z widoczną prędkością";
+    ls->propCaptureSpeedNormal      = "Nagraj w normalnym tempie";
 
 
     //----------------------
@@ -206,7 +213,7 @@ void langInitPolish(LanguageStrings* ls)
     ls->menuCartExternalRam     = "Zewnętrzny RAM";
     ls->menuCartEseRam          = "Ese-RAM";             // New in 2.7
     ls->menuCartEseSCC          = "Ese-SCC";             // New in 2.7
-    ls->menuCartMegaFlashRom    = "Mega Flash ROM";      // New in 2.7
+    ls->menuCartMegaFlashRom    = "MegaFlashROM";      // New in 2.7
     ls->menuCartFlashCart       = "Kartridże Flash";
     ls->menuCartSound           = "Kartridże dźwiękowe";
     ls->menuCartVdp             = "Kartridże VDP";
@@ -266,6 +273,7 @@ void langInitPolish(LanguageStrings* ls)
     ls->menuVideoInBitmap       = "Plik bitmapy";                        
     
     ls->menuEthInterface        = "Ethernet Interface"; // New in 2.6
+    ls->menuEthAcceptOthers     = "Akceptuj połączenia z innych urządzeń";
 
     ls->menuHelpHelp            = "Tematy pomocy";
     ls->menuHelpAbout           = "O blueMSX+...";
@@ -300,6 +308,7 @@ void langInitPolish(LanguageStrings* ls)
     ls->menuToolsKeyboard       = "Edytor klawiatury";
     ls->menuToolsMixer          = "Mikser";
     ls->menuToolsMixerDetailed  = "Mikser szczegółowy";
+    ls->menuToolsAudioViewer    = "Podgląd dźwięku";
     ls->menuToolsVdpViewer      = "Podgląd VDP";
     ls->menuToolsControlDeck    = "Sterowanie emulacją";
     ls->menuToolsLoadMemory     = "Wczytaj do pamięci";
@@ -375,6 +384,8 @@ void langInitPolish(LanguageStrings* ls)
     ls->activityVerbRunUntilStop = "uruchom do zatrzymania";
     ls->activityVerbBreakClearAll = "usuń wszystkie pułapki";
     ls->activityVerbScreenText = "odczytaj tekst ekranu";
+    ls->activityVerbSnapshotDelete = "usuń migawkę";
+    ls->activityVerbMemorySave = "zapisz pamięć";
     ls->menuToolsDebugger       = "Debugger";               
     ls->menuToolsTrainer        = "Trainer";                
     ls->menuToolsTraceLogger    = "Trace Logger";           
@@ -451,6 +462,7 @@ void langInitPolish(LanguageStrings* ls)
     ls->dlgPhysDriveInUse       = "Dysk jest używany przez system Windows lub inny program. Zamknij pliki i okna, które z niego korzystają, i spróbuj ponownie.";
     ls->dlgPhysDriveFailed      = "Nie można otworzyć dysku.";
     ls->infoRewindNoMedium      = "Przewijanie wstecz nie jest dostępne, gdy włożony jest dysk fizyczny lub gdy zmiany wprowadzone przez MSX w folderze nie zostały jeszcze w nim zapisane.";
+    ls->infoRewindNoNetwork     = "Przewijanie wstecz nie jest dostępne podczas korzystania z sieci ani tuż po nim.";
 
     ls->dlgAboutTitle           = "blueMSX+ - O programie";
 
@@ -581,7 +593,7 @@ void langInitPolish(LanguageStrings* ls)
     ls->enumOpllFilterCustom    = "Niestandard.";
     ls->propSndMsxMusic         = " MSX-MUSIC";
     ls->propSndMsxAudio         = " MSX-AUDIO";
-    ls->propSndMoonsound         = " Moonsound";
+    ls->propSndMoonsound         = " MoonSound";
     ls->propSndMt32ToGm         = " Mapuj instrumenty MT-32 na General MIDI";
 
     ls->propPortsLptGB          = "Port równoległy ";
@@ -618,6 +630,12 @@ void langInitPolish(LanguageStrings* ls)
 
     ls->propThemeGB             = "Temat ";
     ls->propTheme               = "Temat:";
+    ls->propThemeNone           = "Brak (tylko okno)";
+    ls->propMenuBar             = "Pasek menu:";
+    ls->propMenuBarAlways       = "Zawsze widoczny";
+    ls->propMenuBarHover        = "Widoczny, gdy wskaźnik jest u góry";
+    ls->propMenuBarHidden       = "Ukryty";
+    ls->sysMenuShowMenuBar      = "Pokaż pasek menu";
 
     ls->propCdromGB             = "CD-ROM ";         // New in 2.7
     ls->propCdromMethod         = "Access Method:";  // New in 2.7
@@ -861,6 +879,7 @@ void langInitPolish(LanguageStrings* ls)
     ls->shortcutY8950BackendCycle  = "Przełącz backend MSX-AUDIO";
     ls->shortcutSizeMinimized   = "Minimalizuj okno";
     ls->shortcutToggleFullscren = "Przełączaj pełny ekran";
+    ls->shortcutMenuBarToggle   = "Pokaż/ukryj pasek menu";
     ls->shortcutVolumeIncrease  = "Podgłośnij dźwięk";
     ls->shortcutVolumeDecrease  = "Ścisz dźwięk";
     ls->shortcutVolumeMute      = "Wyłącz dźwięk";

@@ -689,7 +689,75 @@
       <AdditionalIncludeDirectories>..\..\Src\ThirdParty\imgui;..\..\Src\Win32\ImGui;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <PreprocessorDefinitions>IMGUI_USER_CONFIG=&quot;imconfig_bluemsx.h&quot;;%(PreprocessorDefinitions)</PreprocessorDefinitions>
     </ClCompile>
+    <ClCompile Include="..\..\Src\Win32\ImGui\AudioViewer\AudioViewer.cpp">
+      <AdditionalIncludeDirectories>..\..\Src\ThirdParty\imgui;..\..\Src\Win32\ImGui;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>IMGUI_USER_CONFIG=&quot;imconfig_bluemsx.h&quot;;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+    </ClCompile>
+    <ClCompile Include="..\..\Src\Win32\ImGui\AudioViewer\ChannelTile.cpp">
+      <AdditionalIncludeDirectories>..\..\Src\ThirdParty\imgui;..\..\Src\Win32\ImGui;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>IMGUI_USER_CONFIG=&quot;imconfig_bluemsx.h&quot;;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+    </ClCompile>
+    <ClCompile Include="..\..\Src\Win32\ImGui\AudioViewer\FmTiles.cpp">
+      <AdditionalIncludeDirectories>..\..\Src\ThirdParty\imgui;..\..\Src\Win32\ImGui;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>IMGUI_USER_CONFIG=&quot;imconfig_bluemsx.h&quot;;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+    </ClCompile>
+    <ClCompile Include="..\..\Src\Win32\ImGui\AudioViewer\SampleTiles.cpp">
+      <AdditionalIncludeDirectories>..\..\Src\ThirdParty\imgui;..\..\Src\Win32\ImGui;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>IMGUI_USER_CONFIG=&quot;imconfig_bluemsx.h&quot;;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+    </ClCompile>
+    <ClCompile Include="..\..\Src\Win32\ImGui\AudioViewer\PianoKeys.cpp">
+      <AdditionalIncludeDirectories>..\..\Src\ThirdParty\imgui;..\..\Src\Win32\ImGui;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>IMGUI_USER_CONFIG=&quot;imconfig_bluemsx.h&quot;;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+    </ClCompile>
+    <ClCompile Include="..\..\Src\Win32\ImGui\AudioViewer\PsgSccTiles.cpp">
+      <AdditionalIncludeDirectories>..\..\Src\ThirdParty\imgui;..\..\Src\Win32\ImGui;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>IMGUI_USER_CONFIG=&quot;imconfig_bluemsx.h&quot;;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+    </ClCompile>
+    <ClCompile Include="..\..\Src\Win32\ImGui\Sound\ChipInfo.cpp">
+      <AdditionalIncludeDirectories>..\..\Src\ThirdParty\imgui;..\..\Src\Win32\ImGui;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>IMGUI_USER_CONFIG=&quot;imconfig_bluemsx.h&quot;;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+    </ClCompile>
+    <ClCompile Include="..\..\Src\Win32\ImGui\Sound\ChipList.cpp">
+      <AdditionalIncludeDirectories>..\..\Src\ThirdParty\imgui;..\..\Src\Win32\ImGui;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>IMGUI_USER_CONFIG=&quot;imconfig_bluemsx.h&quot;;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+    </ClCompile>
+    <ClCompile Include="..\..\Src\Win32\ImGui\AudioViewer\Spectrum.cpp">
+      <AdditionalIncludeDirectories>..\..\Src\ThirdParty\imgui;..\..\Src\Win32\ImGui;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>IMGUI_USER_CONFIG=&quot;imconfig_bluemsx.h&quot;;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+    </ClCompile>
+    <ClCompile Include="..\..\Src\Win32\ImGui\AudioViewer\WaveTrail.cpp">
+      <AdditionalIncludeDirectories>..\..\Src\ThirdParty\imgui;..\..\Src\Win32\ImGui;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>IMGUI_USER_CONFIG=&quot;imconfig_bluemsx.h&quot;;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+    </ClCompile>
+    <ClCompile Include="..\..\Src\Win32\ImGui\Sound\CachedPicture.cpp">
+      <AdditionalIncludeDirectories>..\..\Src\ThirdParty\imgui;..\..\Src\Win32\ImGui;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>IMGUI_USER_CONFIG=&quot;imconfig_bluemsx.h&quot;;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+    </ClCompile>
+    <ClCompile Include="..\..\Src\Win32\ImGui\Sound\LevelMeter.cpp">
+      <AdditionalIncludeDirectories>..\..\Src\ThirdParty\imgui;..\..\Src\Win32\ImGui;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>IMGUI_USER_CONFIG=&quot;imconfig_bluemsx.h&quot;;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+    </ClCompile>
+    <ClCompile Include="..\..\Src\Win32\ImGui\Sound\SampleScope.cpp">
+      <AdditionalIncludeDirectories>..\..\Src\ThirdParty\imgui;..\..\Src\Win32\ImGui;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>IMGUI_USER_CONFIG=&quot;imconfig_bluemsx.h&quot;;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+    </ClCompile>
+    <ClCompile Include="..\..\Src\Win32\ImGui\Sound\SoundFeed.cpp">
+      <AdditionalIncludeDirectories>..\..\Src\ThirdParty\imgui;..\..\Src\Win32\ImGui;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>IMGUI_USER_CONFIG=&quot;imconfig_bluemsx.h&quot;;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+    </ClCompile>
+    <ClCompile Include="..\..\Src\Win32\ImGui\Sound\SoundPitch.cpp">
+      <AdditionalIncludeDirectories>..\..\Src\ThirdParty\imgui;..\..\Src\Win32\ImGui;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>IMGUI_USER_CONFIG=&quot;imconfig_bluemsx.h&quot;;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+    </ClCompile>
+    <ClCompile Include="..\..\Src\Win32\ImGui\Sound\SoundText.cpp">
+      <AdditionalIncludeDirectories>..\..\Src\ThirdParty\imgui;..\..\Src\Win32\ImGui;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>IMGUI_USER_CONFIG=&quot;imconfig_bluemsx.h&quot;;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+    </ClCompile>
     <ClCompile Include="..\..\Src\Win32\ImGui\DetailedMixer\DetailedMixer.cpp">
+      <AdditionalIncludeDirectories>..\..\Src\ThirdParty\imgui;..\..\Src\Win32\ImGui;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>IMGUI_USER_CONFIG=&quot;imconfig_bluemsx.h&quot;;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+    </ClCompile>
+    <ClCompile Include="..\..\Src\Win32\ImGui\DetailedMixer\MixerControls.cpp">
       <AdditionalIncludeDirectories>..\..\Src\ThirdParty\imgui;..\..\Src\Win32\ImGui;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <PreprocessorDefinitions>IMGUI_USER_CONFIG=&quot;imconfig_bluemsx.h&quot;;%(PreprocessorDefinitions)</PreprocessorDefinitions>
     </ClCompile>
@@ -812,6 +880,8 @@
     <ClCompile Include="..\..\Src\Win32\Win32directX.c" />
     <ClCompile Include="..\..\Src\Win32\Win32directXSound.c" />
     <ClCompile Include="..\..\Src\Win32\Win32Eth.c" />
+    <ClCompile Include="..\..\Src\Win32\Win32SmxWifi.c" />
+    <ClCompile Include="..\..\Src\Win32\Win32SmxWifiTls.c" />
     <ClCompile Include="..\..\Src\Win32\Win32Event.c" />
     <ClCompile Include="..\..\Src\Win32\Win32file.c" />
     <ClCompile Include="..\..\Src\Win32\Win32PhysicalDisk.c" />
@@ -913,6 +983,7 @@
     <ClCompile Include="..\..\Src\Memory\romMapperKonamiSynth.c" />
     <ClCompile Include="..\..\Src\Memory\romMapperKonamiWordPro.c" />
     <ClCompile Include="..\..\Src\Memory\romMapperKorean126.c" />
+    <ClCompile Include="..\..\Src\Memory\romMapperKorean128.c" />
     <ClCompile Include="..\..\Src\Memory\romMapperKorean80.c" />
     <ClCompile Include="..\..\Src\Memory\romMapperKorean90.c" />
     <ClCompile Include="..\..\Src\Memory\romMapperLodeRunner.c" />
@@ -929,6 +1000,7 @@
     <ClCompile Include="..\..\Src\Memory\romMapperMsxMusic.c" />
     <ClCompile Include="..\..\Src\Memory\romMapperMsxPrn.c" />
     <ClCompile Include="..\..\Src\Memory\romMapperMsxRs232.c" />
+    <ClCompile Include="..\..\Src\Memory\romMapperNamco.c" />
     <ClCompile Include="..\..\Src\Memory\romMapperNational.c" />
     <ClCompile Include="..\..\Src\Memory\romMapperNationalFdc.c" />
     <ClCompile Include="..\..\Src\Memory\romMapperNet.c" />
@@ -946,6 +1018,7 @@
     <ClCompile Include="..\..\Src\Memory\romMapperPlain.c" />
     <ClCompile Include="..\..\Src\Memory\romMapperPlayBall.c" />
     <ClCompile Include="..\..\Src\Memory\romMapperRookieDrive.c" />
+    <ClCompile Include="..\..\Src\Memory\romMapperSmxWifi.c" />
     <ClCompile Include="..\..\Src\Memory\romMapperRType.c" />
     <ClCompile Include="..\..\Src\Memory\romMapperS1990.c" />
     <ClCompile Include="..\..\Src\Memory\romMapperSCCplus.c" />
@@ -968,6 +1041,7 @@
     <ClCompile Include="..\..\Src\Memory\romMapperTC8566AF.c" />
     <ClCompile Include="..\..\Src\Memory\romMapperTurboRPcm.c" />
     <ClCompile Include="..\..\Src\Memory\romMapperTurboRTimer.c" />
+    <ClCompile Include="..\..\Src\Memory\romMapperWonderKid.c" />
     <ClCompile Include="..\..\Src\Memory\romMapperY8960Opllex.c" />
     <ClCompile Include="..\..\Src\Memory\romMapperY8960Opl2ex.c" />
     <ClCompile Include="..\..\Src\Memory\romMapperY8960Ssgs.c" />
@@ -976,6 +1050,8 @@
     <ClCompile Include="..\..\Src\Memory\romMapperY8960Opm.c" />
     <ClCompile Include="..\..\Src\Memory\romMapperY8960SysCtrl.c" />
     <ClCompile Include="..\..\Src\Memory\romMapperY8960Scc.c" />
+    <ClCompile Include="..\..\Src\Memory\romMapperY8960Pcm.c" />
+    <ClCompile Include="..\..\Src\Memory\romMapperY8960Keyclick.c" />
     <ClCompile Include="..\..\Src\Memory\romMapperV9968Cart.c" />
     <ClCompile Include="..\..\Src\Memory\romMapperYamanooto.c" />
     <ClCompile Include="..\..\Src\Memory\SlotManager.c" />
@@ -1062,6 +1138,7 @@
     <ClCompile Include="..\..\Src\SoundChips\AY8910.c" />
     <ClCompile Include="..\..\Src\SoundChips\BlipBuffer.cpp" />
     <ClCompile Include="..\..\Src\SoundChips\DAC.c" />
+    <ClCompile Include="..\..\Src\SoundChips\TimeStretch.c" />
     <ClCompile Include="..\..\Src\SoundChips\Fmopl.c" />
     <ClCompile Include="..\..\Src\SoundChips\FmoplBackend.cpp" />
     <ClCompile Include="..\..\Src\SoundChips\AudioCassette.c" />
@@ -1116,6 +1193,7 @@
     <ClCompile Include="..\..\Src\SoundChips\Y8960Opllex.c" />
     <ClCompile Include="..\..\Src\SoundChips\Y8960Opm.c" />
     <ClCompile Include="..\..\Src\SoundChips\Y8960Ssgs.c" />
+    <ClCompile Include="..\..\Src\SoundChips\Y8960Pcm.c" />
     <ClCompile Include="..\..\Src\SoundChips\Y8960Opl2Core.cpp">
       <LanguageStandard>stdcpp20</LanguageStandard>
     </ClCompile>
@@ -1160,7 +1238,9 @@
     <ClCompile Include="..\..\Src\Control\ControlAddress.c" />
     <ClCompile Include="..\..\Src\Control\ControlCpu.c" />
     <ClCompile Include="..\..\Src\Control\ControlStopLog.c" />
+    <ClCompile Include="..\..\Src\Control\ControlMemorySource.c" />
     <ClCompile Include="..\..\Src\Control\ControlSlots.c" />
+    <ClCompile Include="..\..\Src\Control\ControlSnapshotArg.c" />
     <ClCompile Include="..\..\Src\Control\ControlStatus.c" />
     <ClCompile Include="..\..\Src\Control\ControlHunt.c" />
     <ClCompile Include="..\..\Src\Control\ControlWatch.c" />
@@ -1190,6 +1270,7 @@
     <ClCompile Include="..\..\Src\Control\ControlOpVdp.c" />
     <ClCompile Include="..\..\Src\Control\ControlOpDevices.c" />
     <ClCompile Include="..\..\Src\Control\ControlOpTrace.c" />
+    <ClCompile Include="..\..\Src\Control\ControlOpProfile.c" />
     <ClCompile Include="..\..\Src\Control\ControlGeo3d.c" />
     <ClCompile Include="..\..\Src\Control\ControlOpMachine.c" />
     <ClCompile Include="..\..\Src\Control\ControlView.c" />
@@ -1205,6 +1286,8 @@
     <ClCompile Include="..\..\Src\Control\ControlStep.c" />
     <ClCompile Include="..\..\Src\Debugger\Debugger.c" />
     <ClCompile Include="..\..\Src\Debugger\DebugBreakpoints.c" />
+    <ClCompile Include="..\..\Src\Debugger\DebugLogpoints.c" />
+    <ClCompile Include="..\..\Src\Debugger\DebugProfile.c" />
     <ClCompile Include="..\..\Src\Debugger\DebugTrace.c" />
     <ClCompile Include="..\..\Src\Debugger\RaceTest.c" />
     <ClCompile Include="..\..\Src\Utils\blowfish.c" />
@@ -1294,8 +1377,28 @@
     <ClInclude Include="..\..\Src\Win32\ImGui\VdpViewer\VdpBanks.h" />
     <ClInclude Include="..\..\Src\Win32\ImGui\VdpViewer\V9990Decode.h" />
     <ClInclude Include="..\..\Src\Win32\ImGui\VdpViewer\V9990Sprite.h" />
+    <ClInclude Include="..\..\Src\Win32\ImGui\AudioViewer\AudioViewer.h" />
+    <ClInclude Include="..\..\Src\Win32\ImGui\AudioViewer\AudioViewerLook.h" />
+    <ClInclude Include="..\..\Src\Win32\ImGui\AudioViewer\ChannelTile.h" />
+    <ClInclude Include="..\..\Src\Win32\ImGui\AudioViewer\FmTiles.h" />
+    <ClInclude Include="..\..\Src\Win32\ImGui\AudioViewer\SampleTiles.h" />
+    <ClInclude Include="..\..\Src\Win32\ImGui\AudioViewer\PianoKeys.h" />
+    <ClInclude Include="..\..\Src\Win32\ImGui\AudioViewer\WaveTrail.h" />
+    <ClInclude Include="..\..\Src\Win32\ImGui\AudioViewer\PsgSccTiles.h" />
+    <ClInclude Include="..\..\Src\Win32\ImGui\Sound\ChipInfo.h" />
+    <ClInclude Include="..\..\Src\Win32\ImGui\Sound\ChipList.h" />
+    <ClInclude Include="..\..\Src\Win32\ImGui\AudioViewer\Spectrum.h" />
+    <ClInclude Include="..\..\Src\Win32\ImGui\Sound\CachedPicture.h" />
+    <ClInclude Include="..\..\Src\Win32\ImGui\Sound\LevelMeter.h" />
+    <ClInclude Include="..\..\Src\Win32\ImGui\Sound\SampleScope.h" />
+    <ClInclude Include="..\..\Src\Win32\ImGui\Sound\SoundColours.h" />
+    <ClInclude Include="..\..\Src\Win32\ImGui\Sound\SoundFeed.h" />
+    <ClInclude Include="..\..\Src\Win32\ImGui\Sound\SoundPitch.h" />
+    <ClInclude Include="..\..\Src\Win32\ImGui\Sound\SoundText.h" />
     <ClInclude Include="..\..\Src\Win32\ImGui\DetailedMixer\DetailedMixer.h" />
+    <ClInclude Include="..\..\Src\Win32\ImGui\DetailedMixer\MixerControls.h" />
     <ClInclude Include="..\..\Src\Win32\Win32Cdrom.h" />
+    <ClInclude Include="..\..\Src\Win32\Win32SmxWifiTls.h" />
     <ClInclude Include="..\..\Src\Win32\Win32Common.h" />
     <ClInclude Include="..\..\Src\Win32\Win32Dir.h" />
     <ClInclude Include="..\..\Src\Win32\Win32directx.h" />
@@ -1403,6 +1506,7 @@
     <ClInclude Include="..\..\Src\Memory\romMapperKonamiSynth.h" />
     <ClInclude Include="..\..\Src\Memory\romMapperKonamiWordPro.h" />
     <ClInclude Include="..\..\Src\Memory\romMapperKorean126.h" />
+    <ClInclude Include="..\..\Src\Memory\romMapperKorean128.h" />
     <ClInclude Include="..\..\Src\Memory\romMapperKorean80.h" />
     <ClInclude Include="..\..\Src\Memory\romMapperKorean90.h" />
     <ClInclude Include="..\..\Src\Memory\romMapperLodeRunner.h" />
@@ -1416,6 +1520,7 @@
     <ClInclude Include="..\..\Src\Memory\romMapperMsxMusic.h" />
     <ClInclude Include="..\..\Src\Memory\romMapperMsxPrn.h" />
     <ClInclude Include="..\..\Src\Memory\romMapperMsxRs232.h" />
+    <ClInclude Include="..\..\Src\Memory\romMapperNamco.h" />
     <ClInclude Include="..\..\Src\Memory\romMapperNational.h" />
     <ClInclude Include="..\..\Src\Memory\romMapperNationalFdc.h" />
     <ClInclude Include="..\..\Src\Memory\romMapperNms8280VideoDa.h" />
@@ -1427,6 +1532,7 @@
     <ClInclude Include="..\..\Src\Memory\romMapperPlain.h" />
     <ClInclude Include="..\..\Src\Memory\romMapperPlayBall.h" />
     <ClInclude Include="..\..\Src\Memory\romMapperRookieDrive.h" />
+    <ClInclude Include="..\..\Src\Memory\romMapperSmxWifi.h" />
     <ClInclude Include="..\..\Src\Memory\romMapperRType.h" />
     <ClInclude Include="..\..\Src\Memory\romMapperS1990.h" />
     <ClInclude Include="..\..\Src\Memory\romMapperSCCplus.h" />
@@ -1447,6 +1553,7 @@
     <ClInclude Include="..\..\Src\Memory\romMapperSvi738Fdc.h" />
     <ClInclude Include="..\..\Src\Memory\romMapperSvi80Col.h" />
     <ClInclude Include="..\..\Src\Memory\romMapperTC8566AF.h" />
+    <ClInclude Include="..\..\Src\Memory\romMapperWonderKid.h" />
     <ClInclude Include="..\..\Src\Memory\romMapperTurboRPcm.h" />
     <ClInclude Include="..\..\Src\Memory\romMapperTurboRTimer.h" />
     <ClInclude Include="..\..\Src\Memory\romMapperY8960.h" />
@@ -1556,9 +1663,12 @@
     <ClInclude Include="..\..\Src\TinyXML\tinyxml.h" />
     <ClInclude Include="..\..\Src\SoundChips\AnalogFilter.h" />
     <ClInclude Include="..\..\Src\SoundChips\AudioMixer.h" />
+    <ClInclude Include="..\..\Src\SoundChips\SoundOpl.h" />
+    <ClInclude Include="..\..\Src\SoundChips\SoundState.h" />
     <ClInclude Include="..\..\Src\SoundChips\AY8910.h" />
     <ClInclude Include="..\..\Src\SoundChips\BlipBuffer.h" />
     <ClInclude Include="..\..\Src\SoundChips\DAC.h" />
+    <ClInclude Include="..\..\Src\SoundChips\TimeStretch.h" />
     <ClInclude Include="..\..\Src\SoundChips\Fmopl.h" />
     <ClInclude Include="..\..\Src\SoundChips\FmoplBackend.h" />
     <ClInclude Include="..\..\Src\SoundChips\Y8950BackendBase.h" />
@@ -1600,6 +1710,7 @@
     <ClInclude Include="..\..\Src\SoundChips\Y8960Opllex.h" />
     <ClInclude Include="..\..\Src\SoundChips\Y8960Opm.h" />
     <ClInclude Include="..\..\Src\SoundChips\Y8960Ssgs.h" />
+    <ClInclude Include="..\..\Src\SoundChips\Y8960Pcm.h" />
     <ClInclude Include="..\..\Src\SoundChips\Y8960Opl2Core.h" />
     <ClInclude Include="..\..\Src\SoundChips\Y8960Opl2Adpcm.h" />
     <ClInclude Include="..\..\Src\SoundChips\Y8960Opl2ex.h" />
@@ -1635,6 +1746,7 @@
     <ClInclude Include="..\..\Src\Arch\ArchCdrom.h" />
     <ClInclude Include="..\..\Src\Arch\ArchDialog.h" />
     <ClInclude Include="..\..\Src\Arch\ArchEth.h" />
+    <ClInclude Include="..\..\Src\Arch\ArchSmxWifi.h" />
     <ClInclude Include="..\..\Src\Arch\ArchEvent.h" />
     <ClInclude Include="..\..\Src\Arch\ArchFile.h" />
     <ClInclude Include="..\..\Src\Arch\ArchGlob.h" />
@@ -1657,7 +1769,9 @@
     <ClInclude Include="..\..\Src\Control\ControlAddress.h" />
     <ClInclude Include="..\..\Src\Control\ControlCpu.h" />
     <ClInclude Include="..\..\Src\Control\ControlStopLog.h" />
+    <ClInclude Include="..\..\Src\Control\ControlMemorySource.h" />
     <ClInclude Include="..\..\Src\Control\ControlSlots.h" />
+    <ClInclude Include="..\..\Src\Control\ControlSnapshotArg.h" />
     <ClInclude Include="..\..\Src\Control\ControlStatus.h" />
     <ClInclude Include="..\..\Src\Control\ControlWindowThread.h" />
     <ClInclude Include="..\..\Src\Control\ControlHunt.h" />
@@ -1692,6 +1806,8 @@
     <ClInclude Include="..\..\Src\Control\ControlMachine.h" />
     <ClInclude Include="..\..\Src\Control\ControlStep.h" />
     <ClInclude Include="..\..\Src\Debugger\Debugger.h" />
+    <ClInclude Include="..\..\Src\Debugger\DebugLogpoints.h" />
+    <ClInclude Include="..\..\Src\Debugger\DebugProfile.h" />
     <ClInclude Include="..\..\Src\Debugger\DebugTrace.h" />
     <ClInclude Include="..\..\Src\Debugger\RaceTest.h" />
     <ClInclude Include="..\..\Src\Utils\authkey.h" />

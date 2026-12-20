@@ -97,6 +97,7 @@ typedef enum {
     ACTION_REFUSED_WAITING,
     ACTION_REFUSED_REWIND_OFF,
     ACTION_REFUSED_HOST_MEDIUM,
+    ACTION_REFUSED_HOST_NETWORK,
     ACTION_REFUSED_PACED
 } ActionRefusal;
 ActionRefusal actionFrameAdvanceRefusal(void);
@@ -197,7 +198,7 @@ void actionMenuOptions(int x, int y);
 void actionMenuHelp(int x, int y);
 void actionMenuTools(int x, int y);
 
-void actionToggleCartAutoReset();
+void actionToggleCartAutoReset(void);
 void actionToggleDiskAutoReset();
 void actionToggleCasAutoRewind();
 void actionToggleCasSaveMonitor();

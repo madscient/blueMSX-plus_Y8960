@@ -89,6 +89,7 @@ void langInitFinnish(LanguageStrings* ls)
     ls->errorUnknownFileType    = "Tiedostoa ei voi avata: tuntematon tiedostotyyppi.";
     ls->errorCartV9968WithV9990 = "V9968-moduulia ei voi asettaa yhtä aikaa GFX9000- tai Video9000-moduulin kanssa, koska molemmat ottavat näytön hallintaansa. Poista ensin toinen moduuli.";
     ls->errorCartTwice          = "%s-moduulia ei voi asettaa molempiin paikkoihin yhtä aikaa, koska molemmat käyttäisivät samoja I/O-portteja. Poista ensin toinen moduuli.";
+    ls->errorCartTwiceEthernet  = "%s-moduulia ei voi asettaa molempiin paikkoihin yhtä aikaa, koska molemmat käyttäisivät samaa verkkokorttia. Poista ensin toinen moduuli.";
     ls->errorCartBuiltIn        = "Tässä koneessa on sisäänrakennettu %s, joten sitä ei voi asettaa moduulina.";
     ls->errorCartBuiltInRemoved = "Tässä koneessa on sisäänrakennettu %s, joten moduuli poistettiin.";
     ls->errorDirDiskTooLarge    = "%d tiedosto(a) ei mahtunut levylle, ja ne jätettiin pois.";
@@ -138,6 +139,9 @@ void langInitFinnish(LanguageStrings* ls)
     ls->infoRecorderComplete    = "Videotiedosto tallennettu:\n  %s";
     ls->infoToastSaved          = "Tallennettu: %s";
     ls->infoToastAlreadyRecording   = "Tallennus jo käynnissä";
+    ls->errorRecorderStopped        = "Videotallennus pysähtyi virheen vuoksi";
+    ls->infoRecorderNothingSaved    = "Mitään ei tallentunut, joten tiedostoa ei tallennettu.";
+    ls->errorRecorderStillSaving    = "Videotallennusta tallennetaan vielä, joten uusinnasta ei voitu tehdä videota.";
     ls->infoToastMouseConnected    = "PC-hiiri yhdistetty MSX:aan";
     ls->infoToastMouseDisconnected = "PC-hiiri katkaistu MSX:sta";
     ls->propControlsMouseSens      = "Herkkyys:";
@@ -165,6 +169,9 @@ void langInitFinnish(LanguageStrings* ls)
     ls->propCaptureAutoName         = "Nimeä automaattisesti";
     ls->propCapturePromptName       = "Kysy tiedostonimi";
     ls->propCaptureShowToast        = "Näytä ilmoitus tallennuksen päätyttyä";
+    ls->propCaptureSpeed            = "Muutetulla emulointinopeudella:";
+    ls->propCaptureSpeedShown       = "Tallenna näytetyllä nopeudella";
+    ls->propCaptureSpeedNormal      = "Tallenna normaalinopeudella";
 
 
     //----------------------
@@ -208,7 +215,7 @@ void langInitFinnish(LanguageStrings* ls)
     ls->menuCartExternalRam     = "Ulkoinen muisti";
     ls->menuCartEseRam          = "Ese-RAM";             // New in 2.7
     ls->menuCartEseSCC          = "Ese-SCC";             // New in 2.7
-    ls->menuCartMegaFlashRom    = "Mega Flash ROM";      // New in 2.7
+    ls->menuCartMegaFlashRom    = "MegaFlashROM";      // New in 2.7
     ls->menuCartFlashCart       = "Flash-kasetit";
     ls->menuCartSound           = "Äänikasetit";
     ls->menuCartVdp             = "VDP-kasetit";
@@ -268,6 +275,7 @@ void langInitFinnish(LanguageStrings* ls)
     ls->menuVideoInBitmap       = "Bittikarttatiedosto";
     
     ls->menuEthInterface        = "Verkkokortti"; 
+    ls->menuEthAcceptOthers     = "Hyväksy yhteydet muista laitteista";
 
     ls->menuHelpHelp            = "Ohjeen aiheet";
     ls->menuHelpAbout           = "Tietoja blueMSX+:stä";
@@ -301,6 +309,7 @@ void langInitFinnish(LanguageStrings* ls)
     ls->menuToolsCtrlEditor     = "Peliohjaimet / Näppäimistökartta"; 
     ls->menuToolsMixer          = "Mikseri";
     ls->menuToolsMixerDetailed  = "Yksityiskohtainen mikseri";
+    ls->menuToolsAudioViewer    = "Äänikatselin";
     ls->menuToolsVdpViewer      = "VDP-katselin";
     ls->menuToolsControlDeck    = "Emuloinnin ohjaimet";
     ls->menuToolsLoadMemory     = "Lataa muisti";
@@ -376,6 +385,8 @@ void langInitFinnish(LanguageStrings* ls)
     ls->activityVerbRunUntilStop = "aja pysähdykseen";
     ls->activityVerbBreakClearAll = "poista kaikki keskeytyskohdat";
     ls->activityVerbScreenText = "lue näytön teksti";
+    ls->activityVerbSnapshotDelete = "poista tilannekuva";
+    ls->activityVerbMemorySave = "tallenna muisti";
     ls->menuToolsDebugger       = "Debugger";               
     ls->menuToolsTrainer        = "Trainer";                
     ls->menuToolsTraceLogger    = "Seurantalogi";         
@@ -452,6 +463,7 @@ void langInitFinnish(LanguageStrings* ls)
     ls->dlgPhysDriveInUse       = "Asema on Windowsin tai toisen ohjelman käytössä. Sulje sitä käyttävät tiedostot ja ikkunat ja yritä uudelleen.";
     ls->dlgPhysDriveFailed      = "Asemaa ei voitu avata.";
     ls->infoRewindNoMedium      = "Taaksepäin suoritus ei ole käytettävissä, kun asetettuna on fyysinen asema tai kun MSX:n hakemistoon tekemiä muutoksia ei ole vielä kirjoitettu siihen.";
+    ls->infoRewindNoNetwork     = "Taaksepäin suoritus ei ole käytettävissä, kun verkkoa käytetään tai heti sen käytön jälkeen.";
 
     ls->dlgAboutTitle           = "Tietoja blueMSX+:stä";
 
@@ -582,7 +594,7 @@ void langInitFinnish(LanguageStrings* ls)
     ls->enumOpllFilterCustom    = "Mukautettu";
     ls->propSndMsxMusic         = " MSX-MUSIC";
     ls->propSndMsxAudio         = " MSX-AUDIO";
-    ls->propSndMoonsound        = " Moonsound";
+    ls->propSndMoonsound        = " MoonSound";
     ls->propSndMt32ToGm         = " Muunna MT-32 soittimet General MIDI soittimiksi";
 
     ls->propPortsLptGB          = "Rinnakkaisportti ";
@@ -619,6 +631,12 @@ void langInitFinnish(LanguageStrings* ls)
 
     ls->propThemeGB             = "Teemat ";
     ls->propTheme               = "Teema:";
+    ls->propThemeNone           = "Ei teemaa (vain ikkuna)";
+    ls->propMenuBar             = "Valikkorivi:";
+    ls->propMenuBarAlways       = "Aina näkyvissä";
+    ls->propMenuBarHover        = "Näkyvissä, kun osoitin on yläreunassa";
+    ls->propMenuBarHidden       = "Piilotettu";
+    ls->sysMenuShowMenuBar      = "Näytä valikkorivi";
 
     ls->propCdromGB             = "CD-ROM ";         // New in 2.7
     ls->propCdromMethod         = "Käyttötapa:";  // New in 2.7
@@ -862,6 +880,7 @@ void langInitFinnish(LanguageStrings* ls)
     ls->shortcutY8950BackendCycle  = "Vaihda MSX-AUDIO taustaohjainta";
     ls->shortcutSizeMinimized   = "Pienennä ikkuna";
     ls->shortcutToggleFullscren = "Vaihda kokoruututilaa";
+    ls->shortcutMenuBarToggle   = "Näytä/piilota valikkorivi";
     ls->shortcutVolumeIncrease  = "Nosta äänenvoimakkuutta";
     ls->shortcutVolumeDecrease  = "Laske äänenvoimakkuutta";
     ls->shortcutVolumeMute      = "Hiljennä äänet";

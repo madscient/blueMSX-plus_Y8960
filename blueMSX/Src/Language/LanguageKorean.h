@@ -87,6 +87,7 @@ void langInitKorean(LanguageStrings* ls)
     ls->errorUnknownFileType    = "파일을 열 수 없습니다: 알 수 없는 파일 형식입니다.";
     ls->errorCartV9968WithV9990 = "V9968 카트리지는 GFX9000 또는 Video9000과 함께 꽂을 수 없습니다. 둘 다 화면을 전환하기 때문입니다. 먼저 다른 카트리지를 빼세요.";
     ls->errorCartTwice          = "%s 카트리지는 두 슬롯에 동시에 꽂을 수 없습니다. 둘 다 같은 I/O 포트를 사용하기 때문입니다. 먼저 다른 카트리지를 빼세요.";
+    ls->errorCartTwiceEthernet  = "%s 카트리지는 두 슬롯에 동시에 꽂을 수 없습니다. 둘 다 같은 이더넷 인터페이스를 사용하기 때문입니다. 먼저 다른 카트리지를 빼세요.";
     ls->errorCartBuiltIn        = "이 기종에는 %s이(가) 내장되어 있어 카트리지로 삽입할 수 없습니다.";
     ls->errorCartBuiltInRemoved = "이 기종에는 %s이(가) 내장되어 있어 카트리지를 제거했습니다.";
     ls->errorDirDiskTooLarge    = "%d개의 파일이 디스크에 들어가지 않아 제외되었습니다.";
@@ -136,6 +137,9 @@ void langInitKorean(LanguageStrings* ls)
     ls->infoRecorderComplete    = "동영상 파일 저장됨:\n  %s";
     ls->infoToastSaved          = "저장됨: %s";
     ls->infoToastAlreadyRecording   = "이미 녹화 중";
+    ls->errorRecorderStopped        = "오류로 인해 녹화가 중지되었습니다";
+    ls->infoRecorderNothingSaved    = "녹화된 내용이 없어 파일을 저장하지 않았습니다.";
+    ls->errorRecorderStillSaving    = "동영상 녹화를 아직 저장하는 중이라 재생을 동영상으로 변환할 수 없습니다.";
     ls->infoToastMouseConnected    = "PC 마우스를 MSX에 연결했습니다";
     ls->infoToastMouseDisconnected = "PC 마우스의 MSX 연결을 해제했습니다";
     ls->propControlsMouseSens      = "감도:";
@@ -163,6 +167,9 @@ void langInitKorean(LanguageStrings* ls)
     ls->propCaptureAutoName         = "파일 이름 자동";
     ls->propCapturePromptName       = "파일 이름 묻기";
     ls->propCaptureShowToast        = "녹화 완료 시 토스트 표시";
+    ls->propCaptureSpeed            = "에뮬레이션 속도 변경 시:";
+    ls->propCaptureSpeedShown       = "보이는 속도로 녹화";
+    ls->propCaptureSpeedNormal      = "보통 속도 영상으로 녹화";
 
 
     //----------------------
@@ -206,7 +213,7 @@ void langInitKorean(LanguageStrings* ls)
     ls->menuCartExternalRam     = "외장램";
     ls->menuCartEseRam          = "Ese-RAM";             // New in 2.7
     ls->menuCartEseSCC          = "Ese-SCC";             // New in 2.7
-    ls->menuCartMegaFlashRom    = "Mega Flash ROM";      // New in 2.7
+    ls->menuCartMegaFlashRom    = "MegaFlashROM";      // New in 2.7
     ls->menuCartFlashCart       = "플래시 카트리지";
     ls->menuCartSound           = "사운드 카트리지";
     ls->menuCartVdp             = "VDP 카트리지";
@@ -266,6 +273,7 @@ void langInitKorean(LanguageStrings* ls)
     ls->menuVideoInBitmap       = "비트맵 파일";                        
     
     ls->menuEthInterface        = "이더넷 인터페이스"; 
+    ls->menuEthAcceptOthers     = "다른 기기의 연결 허용";
 
     ls->menuHelpHelp            = "도움말 항목";
     ls->menuHelpAbout           = "blueMSX+에 대하여";
@@ -308,6 +316,7 @@ void langInitKorean(LanguageStrings* ls)
     ls->menuWindow              = "윈도우";
     ls->menuToolsMixer          = "믹서";
     ls->menuToolsMixerDetailed  = "상세 믹서";
+    ls->menuToolsAudioViewer    = "오디오 뷰어";
     ls->menuToolsVdpViewer      = "VDP 뷰어";
     ls->menuToolsControlDeck    = "컨트롤 데크";
     ls->menuToolsLoadMemory     = "메모리 불러오기";
@@ -383,6 +392,8 @@ void langInitKorean(LanguageStrings* ls)
     ls->activityVerbRunUntilStop = "정지할 때까지 실행";
     ls->activityVerbBreakClearAll = "중단점 모두 해제";
     ls->activityVerbScreenText = "화면 문자 읽기";
+    ls->activityVerbSnapshotDelete = "스냅샷 삭제";
+    ls->activityVerbMemorySave = "메모리 저장";
     ls->menuOptions             = "옵션";
     ls->menuHelp                = "도움말";
 
@@ -451,6 +462,7 @@ void langInitKorean(LanguageStrings* ls)
     ls->dlgPhysDriveInUse       = "드라이브를 Windows 또는 다른 프로그램이 사용 중입니다. 사용 중인 파일과 창을 닫은 다음 다시 시도하십시오.";
     ls->dlgPhysDriveFailed      = "드라이브를 열 수 없습니다.";
     ls->infoRewindNoMedium      = "물리 드라이브가 삽입되어 있거나 MSX가 디렉토리에 만든 변경 내용이 아직 기록되지 않은 동안에는 되감기를 사용할 수 없습니다.";
+    ls->infoRewindNoNetwork     = "네트워크를 사용하는 동안이나 사용한 직후에는 되감기를 사용할 수 없습니다.";
 
     ls->dlgAboutTitle           = "blueMSX+에 대하여";
 
@@ -581,7 +593,7 @@ void langInitKorean(LanguageStrings* ls)
     ls->enumOpllFilterCustom    = "사용자 정의";
     ls->propSndMsxMusic         = " MSX-MUSIC";
     ls->propSndMsxAudio         = " MSX-AUDIO";
-    ls->propSndMoonsound         = " Moonsound";
+    ls->propSndMoonsound         = " MoonSound";
     ls->propSndMt32ToGm         = " GM에 MT-32 악기배열";
 
     ls->propPortsLptGB          = "패러럴 포트 "; 
@@ -618,6 +630,12 @@ void langInitKorean(LanguageStrings* ls)
 
     ls->propThemeGB             = "테마 ";
     ls->propTheme               = "기본 테마:";
+    ls->propThemeNone           = "없음 (창만 표시)";
+    ls->propMenuBar             = "메뉴 표시줄:";
+    ls->propMenuBarAlways       = "항상 표시";
+    ls->propMenuBarHover        = "포인터가 위쪽 가장자리에 있을 때 표시";
+    ls->propMenuBarHidden       = "숨김";
+    ls->sysMenuShowMenuBar      = "메뉴 표시줄 보이기";
 
     ls->propCdromGB             = "시디롬 ";         // New in 2.7
     ls->propCdromMethod         = "액세스 방법:";  // New in 2.7
@@ -861,6 +879,7 @@ void langInitKorean(LanguageStrings* ls)
     ls->shortcutY8950BackendCycle  = "MSX-AUDIO 오디오 백엔드 전환";
     ls->shortcutSizeMinimized   = "윈도우 최소화";
     ls->shortcutToggleFullscren = "전체 화면 변환";
+    ls->shortcutMenuBarToggle   = "메뉴 표시줄 보이기/숨기기";
     ls->shortcutVolumeIncrease  = "볼륨 증가";
     ls->shortcutVolumeDecrease  = "볼륨 감소";
     ls->shortcutVolumeMute      = "음소거";

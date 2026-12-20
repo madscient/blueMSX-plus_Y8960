@@ -26,6 +26,7 @@ extern "C" {
 #include "Emu2413/emu2413.h"  /* borrowing OPLL_RateConv */
 #include "../Utils/SaveState.h"
 #include "AudioMixer.h"
+#include "SoundState.h"
 }
 #include <cstring>
 #include <cstdlib>
@@ -35,6 +36,9 @@ extern "C" {
 ** to handle the small 49716 -> sampleRate ratio. */
 #define MSX_OPLL_FRAME_RATE  49716
 #define CYCLES_PER_FRAME     18
+/* Register writes clock the chip ahead of the output: allow ~165 ms of
+** such frames in a loaded outTime, far more than any player writes. */
+#define MAX_PENDING_FRAMES   8192
 
 /* AFTER must cover 18 cycle indices of slot-match window after the
 ** data write minus 2 for write_d_en + write_fm_data setup. */
@@ -45,7 +49,7 @@ NukedOpllBackend::NukedOpllBackend(const std::string& /*name*/, short volume,
                                    const EmuTime& /*time*/)
     : voices(NULL), voicesActive(false), voicesMetered(false),
       chipMem(NULL), convMem(NULL), maxVolume(volume), sampleRate(44100),
-      f_inp((double)MSX_OPLL_FRAME_RATE), f_out(44100.0), outTime(0.0),
+      frameStep(44100), outStep(MSX_OPLL_FRAME_RATE), outTime(0),
       cyclesInFrame(0), frameSumM(0), frameSumR(0)
 {
     std::memset(voiceFrame, 0, sizeof(voiceFrame));
@@ -54,7 +58,7 @@ NukedOpllBackend::NukedOpllBackend(const std::string& /*name*/, short volume,
     std::memset(regCache, 0, sizeof(regCache));
     std::memset(buffer,   0, sizeof(buffer));
     OPLL_Reset((opll_t*)chipMem, opll_type_ym2413);
-    convMem = OPLL_RateConv_new(f_inp, f_out, 1);
+    convMem = OPLL_RateConv_new((double)outStep, (double)frameStep, 1);
     if (convMem) OPLL_RateConv_reset((OPLL_RateConv*)convMem);
 }
 
@@ -75,7 +79,7 @@ void NukedOpllBackend::reset(const EmuTime& /*time*/)
     OPLL_Reset((opll_t*)chipMem, opll_type_ym2413);
     std::memset(regCache, 0, sizeof(regCache));
     if (convMem) OPLL_RateConv_reset((OPLL_RateConv*)convMem);
-    outTime = 0.0;
+    outTime = 0;
     cyclesInFrame = 0;
     frameSumM = 0;
     frameSumR = 0;
@@ -101,6 +105,35 @@ bool NukedOpllBackend::setVoices(struct MixerVoices* v, bool active)
     }
     voices = next;
     return true;
+}
+
+float NukedOpllBackend::readOperators(SoundOpllState& out) const
+{
+    /* In the engine's order. */
+    static const UInt8 stages[4] = { SOUND_ATTACK, SOUND_DECAY, SOUND_SUSTAIN, SOUND_RELEASE };
+    const opll_t* chip = (const opll_t*)chipMem;
+
+    for (int i = 0; i < 18; i++) {
+        const opll_patch_t* patch;
+        uint32_t       total;
+        int            m    = i % 2;
+        uint32_t       slot = OPLL_GetOperator(chip, i / 2, m, &patch, &total);
+        SoundOperator& op   = out.op[i / 2][m];
+        op.ar = patch->ar[m];
+        op.dr = patch->dr[m];
+        op.sl = patch->sl[m];
+        op.rr = patch->rr[m];
+        op.multi     = patch->multi[m];
+        op.wave      = m ? patch->dc : patch->dm;
+        op.sustained = patch->et[m];
+        op.envelope  = chip->eg_level[slot];
+        op.total     = total < 255 ? (UInt8)total : 255;
+        op.stage     = op.envelope < 124 ? stages[chip->eg_state[slot] & 3] : SOUND_OFF;
+        if (m == 0) {
+            out.feedback[i / 2] = patch->fb;
+        }
+    }
+    return 255;
 }
 
 /* Run one chip cycle and on every 18th push the frame sample.
@@ -141,7 +174,7 @@ void NukedOpllBackend::clockAndFeed()
         if (convMem) {
             OPLL_RateConv_putData((OPLL_RateConv*)convMem, 0, (int16_t)mix);
         }
-        outTime += f_out;
+        outTime += frameStep;
         cyclesInFrame = 0;
         frameSumM = 0;
         frameSumR = 0;
@@ -173,7 +206,7 @@ int* NukedOpllBackend::updateBuffer(int length)
 {
     /* OPLL_RateConv: clockAndFeed sums 18 chip cycles into one MSX-OPLL
     ** frame sample and feeds it to the 16-tap sinc for downsampling to
-    ** f_out.  Divisor 128 mirrors OpenYM2413_2's mix scale. */
+    ** the output rate.  Divisor 128 mirrors OpenYM2413_2's mix scale. */
     OPLL_RateConv* conv = (OPLL_RateConv*)convMem;
     int* dst = buffer;
     if (voices != NULL) {
@@ -184,11 +217,14 @@ int* NukedOpllBackend::updateBuffer(int length)
         voices->idle  = (((opll_t*)chipMem)->rhythm & 0x20) ? 0x1C0u : 0x3E00u;
     }
     for (int n = 0; n < length; n++) {
-        while (outTime < f_inp) {
+        while (outTime < outStep) {
             clockAndFeed();
         }
-        outTime -= f_inp;
-        int16_t out = conv ? OPLL_RateConv_getData(conv, 0) : 0;
+        outTime -= outStep;
+        /* The phase follows from the integer count, so it never drifts;
+        ** r == 0 lands exactly on the latest frame. */
+        UInt32 r = (UInt32)(outTime % frameStep);
+        int16_t out = conv ? OPLL_RateConv_getDataAtPhase(conv, 0, frameStep - r, frameStep) : 0;
         *(dst++) = (int)out * (int)maxVolume / 128;
     }
     return buffer;
@@ -197,12 +233,12 @@ int* NukedOpllBackend::updateBuffer(int length)
 void NukedOpllBackend::setSampleRate(int sr, int /*oversampling*/)
 {
     sampleRate = sr > 0 ? sr : 44100;
-    f_inp = (double)MSX_OPLL_FRAME_RATE;
-    f_out = (double)sampleRate;
+    frameStep = (UInt32)sampleRate;
+    outStep = MSX_OPLL_FRAME_RATE;
     if (convMem) OPLL_RateConv_delete((OPLL_RateConv*)convMem);
-    convMem = OPLL_RateConv_new(f_inp, f_out, 1);
+    convMem = OPLL_RateConv_new((double)outStep, (double)frameStep, 1);
     if (convMem) OPLL_RateConv_reset((OPLL_RateConv*)convMem);
-    outTime = 0.0;
+    outTime = 0;
     cyclesInFrame = 0;
     frameSumM = 0;
     frameSumR = 0;
@@ -210,8 +246,8 @@ void NukedOpllBackend::setSampleRate(int sr, int /*oversampling*/)
 }
 
 /* Field-by-field. Skips patchrom (re-derived from current chipMem).
-** Load uses hasChip==0 as "no new-format section" so the caller falls back
-** to register replay (covers v8, pre-fix bulk v10, and disabled-chip). */
+** Load reports hasChip==0 as no own state; Ym2413MultiBackend then sets
+** the chip up from the registers (v8, pre-fix bulk v10, disabled-chip). */
 void NukedOpllBackend::saveState()
 {
     SaveState* s = saveStateOpenForWrite("nukedopll");
@@ -347,9 +383,14 @@ void NukedOpllBackend::saveState()
         OPLL_RateConv* conv = (OPLL_RateConv*)convMem;
         int lw = OPLL_RateConv_getBufferLength();
         saveStateSet      (s, "conv_present", 1);
-        saveStateSetBuffer(s, "conv_buf0",  conv->buf[0], lw * sizeof(int16_t));
-        saveStateSetBuffer(s, "conv_timer", &conv->timer, sizeof(conv->timer));
-        saveStateSetBuffer(s, "outTime",    &outTime,     sizeof(outTime));
+        int pos = conv->pos[0];  /* once: the audio thread moves it */
+        if (pos < 0 || pos >= lw) pos = 0;
+        saveStateSetBuffer(s, "conv_buf0",  conv->buf[0] + pos, lw * sizeof(int16_t));
+        /* The phase is for older builds only; this one derives it. */
+        double dn = (double)((frameStep - (UInt32)(outTime % frameStep)) % frameStep) / frameStep;
+        saveStateSetBuffer(s, "conv_timer", &dn, sizeof(dn));
+        double t = (double)outTime;  /* whole numbers, exact as a double */
+        saveStateSetBuffer(s, "outTime",    &t,           sizeof(t));
         saveStateSet      (s, "cyclesInFrame", (UInt32)cyclesInFrame);
         saveStateSet      (s, "frameSumM",     (UInt32)frameSumM);
         saveStateSet      (s, "frameSumR",     (UInt32)frameSumR);
@@ -364,11 +405,13 @@ void NukedOpllBackend::loadState()
 
     std::memset(voiceFrame, 0, sizeof(voiceFrame));  /* meter only, not saved */
 
-    if (saveStateGet(sBack, "hasChip", 0)) {
+    loadHadOwnState_ = saveStateGet(sBack, "hasChip", 0) != 0;
+    if (loadHadOwnState_) {
         opll_t* p = (opll_t*)chipMem;
 
-        p->chip_type    = saveStateGet(sBack, "chip_type", p->chip_type);
+        /* chip_type is not loaded: patchrom stays the build's YM2413 table. */
         p->cycles       = saveStateGet(sBack, "cycles",    p->cycles);
+        if (p->cycles >= CYCLES_PER_FRAME) p->cycles = 0;
         p->slot         = saveStateGet(sBack, "slot",      p->slot);
 
         p->write_data         = (uint8_t)saveStateGet(sBack, "wr_data", p->write_data);
@@ -443,6 +486,7 @@ void NukedOpllBackend::loadState()
         saveStateGetBuffer(sBack, "son",   p->son,   sizeof(p->son));
         saveStateGetBuffer(sBack, "vol",   p->vol,   sizeof(p->vol));
         saveStateGetBuffer(sBack, "inst",  p->inst,  sizeof(p->inst));
+        for (int i = 0; i < 9; i++) p->inst[i] &= 0x0f;
         p->rhythm       = (uint8_t)saveStateGet(sBack, "rhythm",   p->rhythm);
         p->testmode     = (uint8_t)saveStateGet(sBack, "testmode", p->testmode);
         saveStateGetBuffer(sBack, "patch", &p->patch, sizeof(p->patch));
@@ -470,6 +514,7 @@ void NukedOpllBackend::loadState()
         p->rm_enable    = (int8_t)(int32_t)saveStateGet(sBack, "rm_en", (UInt32)(int32_t)p->rm_enable);
         p->rm_noise     = saveStateGet(sBack, "rm_noise", p->rm_noise);
         p->rm_select    = saveStateGet(sBack, "rm_sel",   p->rm_select);
+        if (p->rm_select > 6) p->rm_select = 6;  /* past the last rhythm slot */
         p->rm_hh_bit2   = (uint8_t)saveStateGet(sBack, "rm_hh2", p->rm_hh_bit2);
         p->rm_hh_bit3   = (uint8_t)saveStateGet(sBack, "rm_hh3", p->rm_hh_bit3);
         p->rm_hh_bit7   = (uint8_t)saveStateGet(sBack, "rm_hh7", p->rm_hh_bit7);
@@ -486,20 +531,27 @@ void NukedOpllBackend::loadState()
         if (convMem) {
             OPLL_RateConv* conv = (OPLL_RateConv*)convMem;
             if (convPresent) {
+                /* The window, oldest first, fills both copies of the ring. */
                 int lw = OPLL_RateConv_getBufferLength();
                 saveStateGetBuffer(sBack, "conv_buf0",  conv->buf[0], lw * sizeof(int16_t));
-                saveStateGetBuffer(sBack, "conv_timer", &conv->timer, sizeof(conv->timer));
+                std::memcpy(conv->buf[0] + lw, conv->buf[0], lw * sizeof(int16_t));
+                conv->pos[0] = 0;
             } else {
                 OPLL_RateConv_reset(conv);
             }
         }
         if (convPresent) {
-            saveStateGetBuffer(sBack, "outTime", &outTime, sizeof(outTime));
+            /* Damaged values must neither stall updateBuffer nor hold back
+            ** the next frame sample. */
+            double t = -1;
+            saveStateGetBuffer(sBack, "outTime", &t, sizeof(t));
+            outTime = (t >= 0 && t < (double)MAX_PENDING_FRAMES * frameStep) ? (UInt64)t : 0;
             cyclesInFrame = (int)saveStateGet(sBack, "cyclesInFrame", 0);
+            if (cyclesInFrame < 0 || cyclesInFrame >= CYCLES_PER_FRAME) cyclesInFrame = 0;
             frameSumM     = (int32_t)saveStateGet(sBack, "frameSumM",     0);
             frameSumR     = (int32_t)saveStateGet(sBack, "frameSumR",     0);
         } else {
-            outTime = 0.0;
+            outTime = 0;
             cyclesInFrame = 0;
             frameSumM = 0;
             frameSumR = 0;
@@ -508,36 +560,4 @@ void NukedOpllBackend::loadState()
         return;
     }
     saveStateClose(sBack);
-
-    /* Fallback: register-replay. Transient state (eg, pg, LFO) reinitialised. */
-    byte src[64];
-    std::memset(src, 0, sizeof(src));
-    sBack = saveStateOpenForRead("nukedopll");
-    saveStateGetBuffer(sBack, "regs", src, sizeof(src));
-    saveStateClose(sBack);
-
-    int allZero = 1;
-    for (int i = 0; i < 64; i++) {
-        if (src[i] != 0) { allZero = 0; break; }
-    }
-    if (allZero) {
-        byte fromWrap[256];
-        std::memset(fromWrap, 0, sizeof(fromWrap));
-        SaveState* sWrap = saveStateOpenForRead("msxmusic");
-        saveStateGetBuffer(sWrap, "regs", fromWrap, sizeof(fromWrap));
-        saveStateClose(sWrap);
-        std::memcpy(src, fromWrap, 64);
-    }
-
-    opll_t* chip = (opll_t*)chipMem;
-    OPLL_Reset(chip, opll_type_ym2413);
-    if (convMem) OPLL_RateConv_reset((OPLL_RateConv*)convMem);
-    outTime = 0.0;
-    for (int r = 0; r < 64; r++) {
-        regCache[r] = src[r];
-        OPLL_Write(chip, 0, r);
-        for (int i = 0; i < WRITE_SETTLE_BETWEEN; i++) clockAndFeed();
-        OPLL_Write(chip, 1, src[r]);
-        for (int i = 0; i < WRITE_SETTLE_AFTER;  i++) clockAndFeed();
-    }
 }

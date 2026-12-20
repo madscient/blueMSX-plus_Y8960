@@ -59,8 +59,6 @@
 #include "ControlClient.h"
 #include "ControlSocket.h"
 #include "ControlInstance.h"
-#include "V9990.h"
-#include "romMapperV9968Cart.h"
 #include "Win32ActivityPanel.h"
 
 /* showLoadMemoryDlg is the IDD_LOAD_MEMORY entry point, defined
@@ -72,6 +70,7 @@ extern int showLoadMemoryDlg(HWND hwnd);
 #include "ziphelper.h"
 #include "ImGui/DetailedMixer/DetailedMixer.h"
 #include "ImGui/VdpViewer/VdpViewer.h"
+#include "ImGui/AudioViewer/AudioViewer.h"
 #include "ImGui/ControlDeck/ControlDeck.h"
 
 
@@ -82,6 +81,8 @@ extern int showLoadMemoryDlg(HWND hwnd);
 #define ID_TOOLPLUGINS                  30400
 #define ID_VIDEOIN_CONNECTORS           30450
 #define ID_ETH_INTERFACE                30500
+/* Above ID_ETH_INTERFACE + 16, the adapter ids. */
+#define ID_ETH_ACCEPT_OTHERS            30540
 
 #define ID_FILE                         40011
 #define ID_FILE_LOAD                    40012
@@ -140,6 +141,7 @@ extern int showLoadMemoryDlg(HWND hwnd);
 #define ID_TOOLS_MIXER                  40061
 #define ID_TOOLS_MIXER_DETAILED         40062
 #define ID_TOOLS_CONTROL_DECK           40070
+#define ID_TOOLS_AUDIO_VIEWER           40071
 #define ID_TOOLS_VDP_VIEWER             40063
 #define ID_TOOLS_LOADMEMORY             40067
 /* Clear of 4006x (window sizes) and 41600-43099 (hard disk entries, multiplied
@@ -212,6 +214,9 @@ extern int showLoadMemoryDlg(HWND hwnd);
 #define ID_FILE_CART_Y8960              41127
 #define ID_FILE_CART_MOONSOUND          41128
 #define ID_FILE_CART_MSXAUDIO           41129
+#define ID_FILE_CART_SMXWIFI            41130
+#define ID_FILE_CART_SFG01              41131
+#define ID_FILE_CART_SFG05              41132
 #define ID_FILE_CART_JOYREXPSG          41110
 #define ID_FILE_CART_EXTRAM16KB         41111
 #define ID_FILE_CART_EXTRAM32KB         41112
@@ -291,7 +296,7 @@ static int      menuItemCount  = 0;
 static int      menuX          = 0;
 static int      menuY          = 0;
 static int      menuDown       = -1;
-static int      menuPending    = 0;
+static int      menuPending    = -1; /* button whose menu opens once the open one closes */
 static MenuInfo menuInfo[10];
 
 static HMENU hMenuReset = NULL;
@@ -336,6 +341,8 @@ static const char* getCleanFileName(const char* fileName)
     if (strcmp(fileName, CARTNAME_MAKOTO) == 0)         return "Makoto";
     if (strcmp(fileName, CARTNAME_MOONSOUND) == 0)      return romTypeToString(ROM_MOONSOUND);
     if (strcmp(fileName, CARTNAME_MSXAUDIO) == 0)       return romTypeToString(ROM_MSXAUDIO);
+    if (strcmp(fileName, CARTNAME_SFG01) == 0)          return romTypeToString(ROM_YAMAHASFG01);
+    if (strcmp(fileName, CARTNAME_SFG05) == 0)          return romTypeToString(ROM_YAMAHASFG05);
     if (strcmp(fileName, CARTNAME_FMPAC) == 0)          return langMenuCartFMPac();
     if (strcmp(fileName, CARTNAME_PAC) == 0)            return langMenuCartPac();
     if (strcmp(fileName, CARTNAME_SONYHBI55) == 0)      return langMenuCartHBI55();
@@ -365,11 +372,12 @@ static const char* getCleanFileName(const char* fileName)
     if (strcmp(fileName, CARTNAME_NOWINDDOS2) == 0)     return "Nowind USB MSXDOS2";
     if (strcmp(fileName, CARTNAME_ESERAM128) == 0)      return langRomTypeEseRam128();
     if (strcmp(fileName, CARTNAME_MEGAFLSHSCC) == 0)    return langRomTypeMegaFlashRomScc();
-    if (strcmp(fileName, CARTNAME_MEGAFLSHSCCPLUS) == 0)return "Mega Flash Rom SCC+";
+    if (strcmp(fileName, CARTNAME_MEGAFLSHSCCPLUS) == 0)return "MegaFlashROM SCC+";
     if (strcmp(fileName, CARTNAME_ASCII16X) == 0)       return "ASCII16-X";
     if (strcmp(fileName, CARTNAME_YAMANOOTO) == 0)      return "Yamanooto";
     if (strcmp(fileName, CARTNAME_FLASHROMSCC) == 0)    return "Flash-ROM SCC";
     if (strcmp(fileName, CARTNAME_ROOKIEDRIVE) == 0)    return "Rookie Drive NX";
+    if (strcmp(fileName, CARTNAME_SMXWIFI) == 0)        return romTypeToString(ROM_SMXWIFI);
     if (strcmp(fileName, CARTNAME_GFX9000) == 0)        return "GFX9000";
     if (strcmp(fileName, CARTNAME_VIDEO9000) == 0)      return "Video9000";
     if (strcmp(fileName, CARTNAME_V9968CART) == 0)      return langRomTypeV9968Cart();
@@ -523,6 +531,11 @@ static HMENU menuCreateEthInterface(Properties* pProperties, int isStopped)
         sprintf(langBuffer, "%s        ", ethIfGetName(i));
         AppendMenuU(hMenu, MF_STRING | (isStopped ? 0 : MF_GRAYED) | (ethIfIsActive(i) ? MFS_CHECKED : 0), ID_ETH_INTERFACE + i, langBuffer);
     }
+    if (count > 0) {
+        AppendMenuU(hMenu, MF_SEPARATOR, 0, NULL);
+    }
+    AppendMenuU(hMenu, MF_STRING | (pProperties->ports.Eth.acceptOtherDevices ? MFS_CHECKED : 0),
+                ID_ETH_ACCEPT_OTHERS, langMenuEthAcceptOthers());
     
     return hMenu;
 }
@@ -637,8 +650,8 @@ static HMENU menuCreateCartSpecial(int cartNo, Properties* pProperties, Shortcut
     AppendMenuU(hMenuNowind, MF_STRING, idOffset + ID_FILE_CART_NOWINDDOS2, "MSXDOS2");
     
     AppendMenuU(hMenuFlashRom, MF_STRING, idOffset + ID_FILE_CART_MEGAFLASHROMSCC, langRomTypeMegaFlashRomScc());
-    AppendMenuU(hMenuFlashRom, MF_STRING, idOffset + ID_FILE_CART_MEGAFLSHSCCPLUS, "Mega Flash Rom SCC+");
-    AppendMenuU(hMenuFlashRom, MF_STRING, idOffset + ID_FILE_CART_MEGAFLSHSCCPLUS_SD, "Mega Flash Rom SCC+ SD");
+    AppendMenuU(hMenuFlashRom, MF_STRING, idOffset + ID_FILE_CART_MEGAFLSHSCCPLUS, "MegaFlashROM SCC+");
+    AppendMenuU(hMenuFlashRom, MF_STRING, idOffset + ID_FILE_CART_MEGAFLSHSCCPLUS_SD, "MegaFlashROM SCC+ SD");
 
     AppendMenuU(hMenuFlashCart, MF_STRING, idOffset + ID_FILE_CART_ASCII16X, "ASCII16-X");
     AppendMenuU(hMenuFlashCart, MF_STRING, idOffset + ID_FILE_CART_YAMANOOTO, "Yamanooto");
@@ -671,6 +684,8 @@ static HMENU menuCreateCartSpecial(int cartNo, Properties* pProperties, Shortcut
     AppendMenuU(hMenuSound, MF_STRING, idOffset + ID_FILE_CART_FMPAC, langMenuCartFMPac());
     AppendMenuU(hMenuSound, MF_STRING, idOffset + ID_FILE_CART_MSXAUDIO, romTypeToString(ROM_MSXAUDIO));
     AppendMenuU(hMenuSound, MF_STRING, idOffset + ID_FILE_CART_MOONSOUND, romTypeToString(ROM_MOONSOUND));
+    AppendMenuU(hMenuSound, MF_STRING, idOffset + ID_FILE_CART_SFG01, romTypeToString(ROM_YAMAHASFG01));
+    AppendMenuU(hMenuSound, MF_STRING, idOffset + ID_FILE_CART_SFG05, romTypeToString(ROM_YAMAHASFG05));
     AppendMenuU(hMenuSound, MF_STRING, idOffset + ID_FILE_CART_MAKOTO, "Makoto");
     AppendMenuU(hMenuSound, MF_STRING, idOffset + ID_FILE_CART_Y8960, langRomTypeY8960Cart());
 
@@ -691,6 +706,7 @@ static HMENU menuCreateCartSpecial(int cartNo, Properties* pProperties, Shortcut
     AppendMenuU(hMenu, MF_STRING, idOffset + ID_FILE_CART_SONYHBI55, langMenuCartHBI55());
     AppendMenuU(hMenu, MF_SEPARATOR, 0, NULL);
     AppendMenuU(hMenu, MF_STRING, idOffset + ID_FILE_CART_NMS1210, "Philips NMS1210 Serial Interface");
+    AppendMenuU(hMenu, MF_STRING, idOffset + ID_FILE_CART_SMXWIFI, romTypeToString(ROM_SMXWIFI));
     AppendMenuU(hMenu, MF_SEPARATOR, 0, NULL);
     AppendMenuU(hMenu, MF_POPUP, (UINT_PTR)hMenuExtRam, langMenuCartExternalRam());
     AppendMenuU(hMenu, MF_SEPARATOR, 0, NULL);
@@ -1419,6 +1435,9 @@ static HMENU menuCreateTools(Properties* pProperties, Shortcuts* shortcuts)
         AppendMenuU(hMenu, MF_STRING, ID_TOOLS_MIXER, langMenuToolsMixer());
         AppendMenuU(hMenu, MF_STRING, ID_TOOLS_MIXER_DETAILED, langMenuToolsMixerDetailed());
     }
+    if (appConfigGetInt("menu.tools.audioviewer", 1) != 0) {
+        AppendMenuU(hMenu, MF_STRING, ID_TOOLS_AUDIO_VIEWER, langMenuToolsAudioViewer());
+    }
     if (appConfigGetInt("menu.tools.vdpviewer", 1) != 0) {
         AppendMenuU(hMenu, MF_STRING, ID_TOOLS_VDP_VIEWER, langMenuToolsVdpViewer());
     }
@@ -1633,18 +1652,24 @@ static void menuDrawItem(HDC hdc, MenuInfo* mi, int focused)
     SelectObject(hdc, hBrush);
 }
 
+static void menuOpen(HWND hwnd, int i)
+{
+    MenuInfo* mi = menuInfo + i;
+
+    menuDown = i;
+    InvalidateRect(hwnd, NULL, TRUE);
+    mi->action(mi->x + menuX, mi->y + mi->h + menuY);
+}
+
 static void menuButtonDown(HWND hwnd, unsigned int x, unsigned int y)
 {
-    MenuInfo* mi = menuInfo;
     int i;
 
     for (i = 0; i < menuItemCount; i++) {
         MenuInfo* mi = menuInfo + i;
         int hit = ((x - mi->x) < mi->w) && ((y - mi->y) < mi->h);
         if (hit) {
-            menuDown = i;
-            InvalidateRect(hwnd, NULL, TRUE);
-            mi->action(mi->x + menuX, mi->y + mi->h + menuY);
+            menuOpen(hwnd, i);
             return;
         }
     }
@@ -1665,7 +1690,7 @@ static void menuMouseMove(HWND hwnd, unsigned int x, unsigned int y, int forceUp
         }
         if (focused && menuDown != -1 && menuDown != i) {
             menuDown = -1;
-            menuPending = 1;
+            menuPending = i;
             EndMenu();
         }
         mi->focused = focused;
@@ -1703,9 +1728,13 @@ static LRESULT CALLBACK menuProc(HWND hwnd, UINT iMsg, WPARAM wParam, LPARAM lPa
                 menuMouseMove(hwnd, pt.x, pt.y, 0);
             }
             else {
+                /* WM_EXITMENULOOP skipped its cleanup for this menu, so it opens even
+                ** if the cursor has left the strip; else the emulator stays suspended. */
+                int i = menuPending;
+
                 KillTimer(hwnd, 2);
-                menuPending = 0;
-                menuButtonDown(menuHwnd, pt.x, pt.y);
+                menuPending = -1;
+                menuOpen(menuHwnd, i);
             }
         }
         return 0;
@@ -1781,12 +1810,18 @@ void addMenuItem(char* text, void (*action)(int, int), int append)
     menuItemCount++;
 }
 
+/* A popup opened from a button of the strip is open; other popups use the same menu loop. */
+int menuStripPopupIsOpen(void) {
+    return menuDown != -1;
+}
+
 int menuExitMenuLoop() {
     menuDown = -1;
-    if (menuPending) {
+    if (menuPending >= 0 && menuPending < menuItemCount) {
         SetTimer(menuHwnd, 2, 10, NULL);
         return 1;
     }
+    menuPending = -1;
     return 0;
 }
 
@@ -1836,7 +1871,7 @@ int archMenuStripHeight(void)
 
 int menuShow(int show) 
 {
-    ShowWindow(menuHwnd, (show || menuDown != -1 || menuPending) ? SW_NORMAL : SW_HIDE);
+    ShowWindow(menuHwnd, (show || menuDown != -1 || menuPending != -1) ? SW_NORMAL : SW_HIDE);
 
     return show;
 }
@@ -2124,29 +2159,6 @@ void archShowMenuTools(int x, int y) {
     showPopupMenu(hMenuTools, x, y);
 }
 
-int menuCartClashRefused(Properties* pProperties, int cartNo, int romType, const char* cartName)
-{
-    /* Stopped, the properties are what the next start builds; running, the device must be in. */
-    int other = pProperties->media.carts[cartNo ^ 1].type, stopped = emulatorGetState() == EMU_STOPPED;
-    int clash = romType == ROM_V9968CART ? (other == ROM_GFX9000 || other == ROM_VIDEO9000) && (stopped || v9990IsPresent()) :
-                (romType == ROM_GFX9000 || romType == ROM_VIDEO9000) && other == ROM_V9968CART &&
-                (stopped || romMapperV9968CartIsPresent());
-    /* A second Y8960 or V9990 is refused by name alone: left in its slot, it
-    ** could take the device from the first one when the machine is rebuilt. */
-    int v9990 = (romType == ROM_GFX9000 || romType == ROM_VIDEO9000) && (other == ROM_GFX9000 || other == ROM_VIDEO9000);
-    CartTwin chip = romTypeListCartTwin(romType, romTypeListCartFromName(cartName) == romType, other,
-                                        pProperties->emulation.machineName);
-    int twin = (romType == ROM_Y8960 && other == ROM_Y8960) || v9990 || chip != CART_TWIN_NONE;
-    if (clash || twin) {
-        char text[1024];
-        _snprintf(text, sizeof(text) - 1, chip == CART_TWIN_BUILT_IN ? langErrorCartBuiltIn() : langErrorCartTwice(),
-                  v9990 ? "GFX9000/Video9000" : chip != CART_TWIN_NONE ? romTypeToString(romType) : "Y8960");
-        text[sizeof(text) - 1] = '\0';
-        MessageBoxU(getMainHwnd(), twin ? text : langErrorCartV9968WithV9990(), langErrorTitle(), MB_OK | MB_ICONERROR);
-    }
-    return clash || twin;
-}
-
 int menuCommand(Properties* pProperties, int command) 
 {
     int i;
@@ -2160,10 +2172,7 @@ int menuCommand(Properties* pProperties, int command)
         if (appConfigGetInt("filehistory", 1) != 0) {
             h = cmd - ID_FILE_CART_HISTORY;
             if (h >= 0 && h < MAX_HISTORY) {
-                if (!menuCartClashRefused(pProperties, i, pProperties->filehistory.cartridgeType[i][h],
-                                          pProperties->filehistory.cartridge[i][h])) {
-                    insertCartridge(pProperties, i, pProperties->filehistory.cartridge[i][h], NULL, pProperties->filehistory.cartridgeType[i][h], 0);
-                }
+                insertCartridge(pProperties, i, pProperties->filehistory.cartridge[i][h], NULL, pProperties->filehistory.cartridgeType[i][h], 0);
                 return 1;
             }
         }
@@ -2262,9 +2271,7 @@ int menuCommand(Properties* pProperties, int command)
             insertCartridge(pProperties, i, CARTNAME_SCCPLUS, NULL, ROM_SCCPLUS, 0);
             return 1;
         case ID_FILE_CART_Y8960:
-            if (!menuCartClashRefused(pProperties, i, ROM_Y8960, CARTNAME_Y8960)) {
-                insertCartridge(pProperties, i, CARTNAME_Y8960, NULL, ROM_Y8960, 0);
-            }
+            insertCartridge(pProperties, i, CARTNAME_Y8960, NULL, ROM_Y8960, 0);
             return 1;
         case ID_FILE_CART_JOYREXPSG:
             insertCartridge(pProperties, i, CARTNAME_JOYREXPSG, NULL, ROM_JOYREXPSG, 0);
@@ -2273,14 +2280,16 @@ int menuCommand(Properties* pProperties, int command)
             insertCartridge(pProperties, i, CARTNAME_MAKOTO, NULL, ROM_MAKOTO, 0);
             return 1;
         case ID_FILE_CART_MOONSOUND:
-            if (!menuCartClashRefused(pProperties, i, ROM_MOONSOUND, CARTNAME_MOONSOUND)) {
-                insertCartridge(pProperties, i, CARTNAME_MOONSOUND, NULL, ROM_MOONSOUND, 0);
-            }
+            insertCartridge(pProperties, i, CARTNAME_MOONSOUND, NULL, ROM_MOONSOUND, 0);
             return 1;
         case ID_FILE_CART_MSXAUDIO:
-            if (!menuCartClashRefused(pProperties, i, ROM_MSXAUDIO, CARTNAME_MSXAUDIO)) {
-                insertCartridge(pProperties, i, CARTNAME_MSXAUDIO, NULL, ROM_MSXAUDIO, 0);
-            }
+            insertCartridge(pProperties, i, CARTNAME_MSXAUDIO, NULL, ROM_MSXAUDIO, 0);
+            return 1;
+        case ID_FILE_CART_SFG01:
+            insertCartridge(pProperties, i, CARTNAME_SFG01, NULL, ROM_YAMAHASFG01, 0);
+            return 1;
+        case ID_FILE_CART_SFG05:
+            insertCartridge(pProperties, i, CARTNAME_SFG05, NULL, ROM_YAMAHASFG05, 0);
             return 1;
         case ID_FILE_CART_FMPAC:
             insertCartridge(pProperties, i, CARTNAME_FMPAC, NULL, ROM_FMPAC, 0);
@@ -2333,20 +2342,17 @@ int menuCommand(Properties* pProperties, int command)
         case ID_FILE_CART_ROOKIEDRIVE:
             insertCartridge(pProperties, i, CARTNAME_ROOKIEDRIVE, NULL, ROM_ROOKIEDRIVE, 0);
             return 1;
+        case ID_FILE_CART_SMXWIFI:
+            insertCartridge(pProperties, i, CARTNAME_SMXWIFI, NULL, ROM_SMXWIFI, 0);
+            return 1;
         case ID_FILE_CART_GFX9000:
-            if (!menuCartClashRefused(pProperties, i, ROM_GFX9000, CARTNAME_GFX9000)) {
-                insertCartridge(pProperties, i, CARTNAME_GFX9000, NULL, ROM_GFX9000, 0);
-            }
+            insertCartridge(pProperties, i, CARTNAME_GFX9000, NULL, ROM_GFX9000, 0);
             return 1;
         case ID_FILE_CART_VIDEO9000:
-            if (!menuCartClashRefused(pProperties, i, ROM_VIDEO9000, CARTNAME_VIDEO9000)) {
-                insertCartridge(pProperties, i, CARTNAME_VIDEO9000, NULL, ROM_VIDEO9000, 0);
-            }
+            insertCartridge(pProperties, i, CARTNAME_VIDEO9000, NULL, ROM_VIDEO9000, 0);
             return 1;
         case ID_FILE_CART_V9968CART:
-            if (!menuCartClashRefused(pProperties, i, ROM_V9968CART, CARTNAME_V9968CART)) {
-                insertCartridge(pProperties, i, CARTNAME_V9968CART, NULL, ROM_V9968CART, 0);
-            }
+            insertCartridge(pProperties, i, CARTNAME_V9968CART, NULL, ROM_V9968CART, 0);
             return 1;
         case ID_FILE_CART_ASCII16X:
             insertCartridge(pProperties, i, CARTNAME_ASCII16X, NULL, ROM_ASCII16X, 0);
@@ -2388,7 +2394,7 @@ int menuCommand(Properties* pProperties, int command)
             actionCartRemove(i);          
             return 0;
         case ID_FILE_CART_AUTORESET:    
-            actionToggleCartAutoReset(i);   
+            actionToggleCartAutoReset();
             return 0;
         }
     }
@@ -2533,16 +2539,15 @@ int menuCommand(Properties* pProperties, int command)
     
     i = command - ID_VIDEO_CONNECTORS;
     if (i >= 0 && i < 16) {
-        int running = emulatorGetState() == EMU_RUNNING;
+        int suspended = emulatorSuspend();
 
-        if (running) emulatorSuspend();
         if (videoManagerGetActive() == i) {
             videoManagerSetActive(-1);
         }
         else {
             videoManagerSetActive(i);
         }
-        if (running) emulatorResume();
+        if (suspended) emulatorResume();
         return 1;
     }
 
@@ -2552,6 +2557,10 @@ int menuCommand(Properties* pProperties, int command)
         return 1;
     }
     
+    if (command == ID_ETH_ACCEPT_OTHERS) {
+        pProperties->ports.Eth.acceptOtherDevices = !pProperties->ports.Eth.acceptOtherDevices;
+        return 1;
+    }
     i = command - ID_ETH_INTERFACE;
     if (i >= 0 && i < 16) {
         ethIfSetActive(i);
@@ -2561,13 +2570,19 @@ int menuCommand(Properties* pProperties, int command)
 
     i = command - ID_CTRLPORT1_BASE;
     if (i >= 0 && i < 16) {
+        int suspended = emulatorSuspend();
+
         joystickPortSetType(0, i);
+        if (suspended) emulatorResume();
         return 1;
     }
 
     i = command - ID_CTRLPORT2_BASE;
     if (i >= 0 && i < 16) {
+        int suspended = emulatorSuspend();
+
         joystickPortSetType(1, i);
+        if (suspended) emulatorResume();
         return 1;
     }
 
@@ -2631,6 +2646,7 @@ int menuCommand(Properties* pProperties, int command)
     case ID_TOOLS_KEYBOARDEDITOR:           actionToolsShowKeyboardEditor();return 0;
     case ID_TOOLS_MIXER:                    actionToolsShowMixer();         return 0;
     case ID_TOOLS_MIXER_DETAILED:           detailedMixerShow();            return 0;
+    case ID_TOOLS_AUDIO_VIEWER:             audioViewerShow();              return 0;
     case ID_TOOLS_VDP_VIEWER:               vdpViewerShow();                return 0;
     case ID_TOOLS_CONTROL_DECK:
         if (controlDeckIsOpen()) controlDeckClose();

@@ -87,6 +87,7 @@ void langInitEnglish(LanguageStrings* ls)
     ls->errorUnknownFileType    = "Cannot open the file: its type is unknown.";
     ls->errorCartV9968WithV9990 = "The V9968 cartridge cannot be inserted together with a GFX9000 or a Video9000, as both take over the screen. Remove the other cartridge first.";
     ls->errorCartTwice          = "The %s cartridge cannot be inserted in both slots, as both would use the same I/O ports. Remove the other cartridge first.";
+    ls->errorCartTwiceEthernet  = "The %s cartridge cannot be inserted in both slots, as both would use the same Ethernet interface. Remove the other cartridge first.";
     ls->errorCartBuiltIn        = "This machine has %s built in, so it cannot be inserted as a cartridge.";
     ls->errorCartBuiltInRemoved = "This machine has %s built in, so the cartridge was removed.";
     ls->errorDirDiskTooLarge    = "%d file(s) did not fit on the disk and were left out.";
@@ -136,6 +137,9 @@ void langInitEnglish(LanguageStrings* ls)
     ls->infoRecorderComplete    = "Video file saved:\n  %s";
     ls->infoToastSaved          = "Saved: %s";
     ls->infoToastAlreadyRecording  = "Already recording";
+    ls->errorRecorderStopped       = "Video recording stopped because of an error";
+    ls->infoRecorderNothingSaved   = "Nothing was recorded, so no file was saved.";
+    ls->errorRecorderStillSaving   = "The video recording is still being saved, so the replay could not be rendered to video.";
     ls->infoToastMouseConnected    = "PC mouse connected to MSX";
     ls->infoToastMouseDisconnected = "PC mouse disconnected from MSX";
     ls->propControlsMouseSens      = "Sensitivity:";
@@ -163,6 +167,9 @@ void langInitEnglish(LanguageStrings* ls)
     ls->propCaptureAutoName        = "Auto-name file";
     ls->propCapturePromptName      = "Prompt for filename";
     ls->propCaptureShowToast       = "Show toast on capture completion";
+    ls->propCaptureSpeed           = "When emulation speed changes:";
+    ls->propCaptureSpeedShown      = "Record at the speed shown";
+    ls->propCaptureSpeedNormal     = "Record as normal-speed video";
 
 
     //----------------------
@@ -206,7 +213,7 @@ void langInitEnglish(LanguageStrings* ls)
     ls->menuCartExternalRam     = "External RAM";
     ls->menuCartEseRam          = "Ese-RAM";             // New in 2.7
     ls->menuCartEseSCC          = "Ese-SCC";             // New in 2.7
-    ls->menuCartMegaFlashRom    = "Mega Flash ROM";      // New in 2.7
+    ls->menuCartMegaFlashRom    = "MegaFlashROM";      // New in 2.7
     ls->menuCartFlashCart       = "Flash Cartridges";
     ls->menuCartSound           = "Sound Cartridges";
     ls->menuCartVdp             = "VDP Cartridges";
@@ -266,6 +273,7 @@ void langInitEnglish(LanguageStrings* ls)
     ls->menuVideoInBitmap       = "Bitmap File";
     
     ls->menuEthInterface        = "Ethernet Interface"; 
+    ls->menuEthAcceptOthers     = "Accept Connections from Other Devices";
 
     ls->menuHelpHelp            = "Help Topics";
     ls->menuHelpAbout           = "About blueMSX+";
@@ -300,6 +308,7 @@ void langInitEnglish(LanguageStrings* ls)
     ls->menuToolsCtrlEditor     = "Input Editor"; 
     ls->menuToolsMixer          = "Sound Mixer";
     ls->menuToolsMixerDetailed  = "Detailed Mixer";
+    ls->menuToolsAudioViewer    = "Audio Viewer";
     ls->menuToolsVdpViewer      = "VDP Viewer";
     ls->menuToolsControlDeck    = "Control Deck";
     ls->menuToolsLoadMemory     = "Load Memory";
@@ -310,8 +319,8 @@ void langInitEnglish(LanguageStrings* ls)
     ls->menuAgentFull           = "Full";
     ls->activityTitle        = "blueMSX+ agent activity";
     ls->activityListening    = "Listening on 127.0.0.1:%d     access: %s";
-    ls->activityNotListening = "Not listening. Tools, Agent Control, Read Only or Full.";
-    ls->activityStillClosing = "Not listening yet: a request from before Agent Control was turned Off is still ending. Choose Read Only or Full again in a moment.";
+    ls->activityNotListening = "Not listening. Choose Tools, Agent Control, Read Only or Full.";
+    ls->activityStillClosing = "Not listening yet: a request from before Agent Control was turned Off has not finished. Choose Read Only or Full again in a moment.";
     ls->activityNoTool       = "No tool is connected.";
     ls->activityRevokedTag   = "cut off";
     ls->activityConnected    = "Connected: %s";
@@ -375,6 +384,8 @@ void langInitEnglish(LanguageStrings* ls)
     ls->activityVerbRunUntilStop = "run until stop";
     ls->activityVerbBreakClearAll = "clear all breakpoints";
     ls->activityVerbScreenText = "read screen text";
+    ls->activityVerbSnapshotDelete = "delete snapshot";
+    ls->activityVerbMemorySave = "save memory";
     ls->menuToolsDebugger       = "Debugger";               
     ls->menuToolsTrainer        = "Trainer";                
     ls->menuToolsTraceLogger    = "Trace Logger";           
@@ -453,6 +464,7 @@ void langInitEnglish(LanguageStrings* ls)
     ls->dlgPhysDriveInUse       = "The drive is in use by Windows or another program. Close the files and windows that use it and try again.";
     ls->dlgPhysDriveFailed      = "The drive could not be opened.";
     ls->infoRewindNoMedium      = "Rewind is not available while a physical drive is inserted, or while changes the MSX made to a directory are not yet written to it.";
+    ls->infoRewindNoNetwork     = "Rewind is not available while the network is in use or right after it was used.";
 
     ls->dlgAboutTitle           = "blueMSX+ - About";
 
@@ -600,7 +612,7 @@ void langInitEnglish(LanguageStrings* ls)
     ls->propSndChipEmuGB        = "Sound Chip Emulation ";
     ls->propSndMsxMusic         = " MSX-MUSIC";
     ls->propSndMsxAudio         = " MSX-AUDIO";
-    ls->propSndMoonsound        = " Moonsound";
+    ls->propSndMoonsound        = " MoonSound";
     ls->propSndMt32ToGm         = " Map MT-32 instruments to General MIDI";
     ls->propSoundChipsActive    = "Active backend:";
     ls->propSoundChipsHint      = "When several backends are enabled, you can A/B compare them at runtime.";
@@ -641,6 +653,12 @@ void langInitEnglish(LanguageStrings* ls)
 
     ls->propThemeGB             = "Theme ";
     ls->propTheme               = "Theme:";
+    ls->propThemeNone           = "None (window only)";
+    ls->propMenuBar             = "Menu bar:";
+    ls->propMenuBarAlways       = "Always shown";
+    ls->propMenuBarHover        = "Shown when the pointer is at the top edge";
+    ls->propMenuBarHidden       = "Hidden";
+    ls->sysMenuShowMenuBar      = "Show menu bar";
 
     ls->propCdromGB             = "CD-ROM ";         // New in 2.7
     ls->propCdromMethod         = "Access Method:";  // New in 2.7
@@ -860,6 +878,7 @@ void langInitEnglish(LanguageStrings* ls)
     ls->shortcutCpuStateSave    = "Save CPU state";
     ls->shortcutCpuStateQload   = "Quick load CPU state";
     ls->shortcutCpuStateQsave   = "Quick save CPU state";
+    ls->shortcutCpuStateQsaveUndo = "Undo quick save";
     ls->shortcutAudioCapture    = "Start/stop audio capture";
     ls->shortcutScreenshotOrig  = "Screenshot capture";
     ls->shortcutScreenshotSmall = "Small unfiltered screenshot capture";
@@ -881,6 +900,7 @@ void langInitEnglish(LanguageStrings* ls)
     ls->shortcutSizeFullscreen  = "Set fullscreen";
     ls->shortcutSizeMinimized   = "Minimize window";
     ls->shortcutToggleFullscren = "Toggle fullscreen";
+    ls->shortcutMenuBarToggle   = "Show or hide the menu bar";
     ls->shortcutVolumeIncrease  = "Increase Volume";
     ls->shortcutVolumeDecrease  = "Decrease Volume";
     ls->shortcutVolumeMute      = "Mute Volume";

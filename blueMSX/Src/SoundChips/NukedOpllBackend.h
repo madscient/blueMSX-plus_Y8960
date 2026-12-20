@@ -43,6 +43,7 @@ public:
     virtual void saveState();
 
     virtual bool setVoices(struct MixerVoices* voices, bool active);
+    virtual float readOperators(struct SoundOpllState& out) const;
 
 private:
     /* Clock the chip once, mix its DAC sample, and feed RateConv every
@@ -58,9 +59,9 @@ private:
     void*   convMem;       /* OPLL_RateConv* borrowed from EMU2413 */
     short   maxVolume;
     int     sampleRate;
-    double  f_inp;         /* chip frame rate (49716 Hz) */
-    double  f_out;         /* output sample rate */
-    double  outTime;       /* RateConv timing accumulator */
+    UInt32  frameStep;     /* added per chip frame: the output sample rate */
+    UInt32  outStep;       /* taken per output sample: the chip frame rate */
+    UInt64  outTime;       /* RateConv timing accumulator */
     int     cyclesInFrame; /* 0..17, advances each clockAndFeed */
     int32_t frameSumM;
     int32_t frameSumR;

@@ -281,6 +281,13 @@ static int isHighScan(V9990Mode mode)
     return mode == V9990_MODE_B5 || mode == V9990_MODE_B6;
 }
 
+/* Lines from the overscan display start to the non-overscan one: in overscan,
+** IL and cursor Y still count from the non-overscan display. */
+static int overscanYOffset(V9990* v9990)
+{
+    return isOverscan(v9990->frameMode) ? (v9990->latchPal ? 41 : 14) : 0;
+}
+
 /* Frame buffer samples of 8 UC per line in this frame. */
 static int frameWidth(V9990* v9990)
 {
@@ -350,6 +357,14 @@ static int frameRate(V9990* v9990)
 static void reportRates(V9990* v9990, int handle)
 {
     if (handle >= 0) {
+        /* Interlaced, two fields together take a whole number of lines. */
+        UInt32 ticks = v9990->frameLines * v9990->lineTicks;
+        if (v9990->latchIl) {
+            videoManagerSetFramePeriod(handle, 2 * ticks + v9990->lineTicks, 2);
+        }
+        else {
+            videoManagerSetFramePeriod(handle, ticks, 1);
+        }
         videoManagerSetRefreshRate(handle, frameRate(v9990));
         videoManagerSetAspectRate(handle, isHighScan(v9990->frameMode) ? 60 : 0);
     }
@@ -615,9 +630,7 @@ static int drawCursors(V9990* v9990, UInt16* dots, int dot0, int n, int scanLine
     if (v9990->latchIl && (v9990->regs[R_SCREEN_MODE1] & 0x04)) {
         line = 2 * line + (v9990->secondField ? 1 : 0);
     }
-    if (isOverscan(v9990->frameMode)) {
-        line -= v9990->latchPal ? 41 : 14;
-    }
+    line -= overscanYOffset(v9990);
 
     for (c = 0; c < 2; c++) {
         UInt32 attr = 0x7fe00 + 8 * c;
@@ -1228,7 +1241,15 @@ static void scheduleHi(V9990* v9990, UInt32 time)
         target = (Int32)v9990->lineZero + line * lineTicks + xTicks;
     }
     else {
-        Int32 line = v9990->regs[R_INT_LINE_LO] + 256 * (v9990->regs[R_INT_LINE_HI] & 0x03);
+        Int32 line = v9990->regs[R_INT_LINE_LO] + 256 * (v9990->regs[R_INT_LINE_HI] & 0x03)
+                   + overscanYOffset(v9990);
+        /* As in openMSX: in overscan IL still counts from the non-overscan display
+        ** (real V9990, PAL and NTSC, R#16 = 0), and IL 229 is the last line it comes
+        ** on (real V9990, NTSC, R#16 = 0); that frame position applies to all but B5/B6. */
+        if (!isHighScan(v9990->frameMode) &&
+            v9990->displayStartLine + line >= v9990->frameLines - 3) {
+            return;
+        }
         target = (Int32)v9990->lineZero + (v9990->displayStartLine + line) * lineTicks + xTicks;
         if (target <= t) {
             return;
@@ -1731,6 +1752,21 @@ static void powerOn(V9990* v9990)
 
 #define DBG_PALETTE_NAME "Palette"
 
+/* The registers for the views, without syncing the engine. regs[] has R#32-
+** R#51 as last written; the engine moves them as it runs, so they come from it. */
+static void debugRegisters(V9990* v9990, UInt8 out[64])
+{
+    UInt16 borderX = v9990CmdPeekBorderX(v9990->cmd);
+    int i;
+
+    memcpy(out, v9990->regs, 64);
+    for (i = 32; i < R_CMD_OPCODE; i++) {
+        out[i] = v9990CmdPeekRegister(v9990->cmd, i);
+    }
+    out[R_CMD_BORDER_LO] = (UInt8)borderX;
+    out[R_CMD_BORDER_HI] = (UInt8)(borderX >> 8);
+}
+
 /* What a read of P#port would return, without its side effects. The command
 ** engine is not synced, so its bits are as of the last access that synced it. */
 static UInt8 peekPort(V9990* v9990, int port, UInt32 time)
@@ -1759,7 +1795,7 @@ static void getDebugInfo(V9990* v9990, DbgDevice* dbgDevice)
         DBG_IO_WRITE,     DBG_IO_READ,      DBG_IO_READWRITE, DBG_IO_WRITE
     };
     UInt32 time = boardSystemTime();
-    UInt16 borderX = v9990CmdPeekBorderX(v9990->cmd);
+    UInt8 regs[64];
     UInt8 palette[64 * 3];
     DbgRegisterBank* regBank;
     DbgIoPorts* ioPorts;
@@ -1772,15 +1808,13 @@ static void getDebugInfo(V9990* v9990, DbgDevice* dbgDevice)
     }
     dbgDeviceAddMemoryBlock(dbgDevice, DBG_PALETTE_NAME, 0, 0, sizeof(palette), palette);
 
+    debugRegisters(v9990, regs);
     regBank = dbgDeviceAddRegisterBank(dbgDevice, langDbgRegs(), 64);
     for (i = 0; i < 64; i++) {
         char name[8];
-        UInt8 value = v9990->regs[i];
 
-        if (i == R_CMD_BORDER_LO) value = (UInt8)borderX;
-        if (i == R_CMD_BORDER_HI) value = (UInt8)(borderX >> 8);
         sprintf(name, "R%d", i);
-        dbgRegisterBankAddRegister(regBank, i, name, 8, value);
+        dbgRegisterBankAddRegister(regBank, i, name, 8, regs[i]);
     }
 
     ioPorts = dbgDeviceAddIoPorts(dbgDevice, "V9990", 16);
@@ -1844,7 +1878,6 @@ int v9990DebugCapture(int index, V9990DebugState* out)
 {
     V9990* v9990 = index == 0 ? theV9990 : NULL;
     UInt32 time = boardSystemTime();
-    UInt16 borderX;
     int pic;
     int i;
 
@@ -1858,7 +1891,6 @@ int v9990DebugCapture(int index, V9990DebugState* out)
         time = v9990->frameStartTime + v9990->lineZero +
                v9990->renderLine * v9990->lineTicks + commitTicks(v9990);
     }
-    borderX = v9990CmdPeekBorderX(v9990->cmd);
     pic = v9990->picValid && v9990->picMode == v9990->mode;
 
     out->valid       = 1;
@@ -1878,13 +1910,11 @@ int v9990DebugCapture(int index, V9990DebugState* out)
     out->scrollAYHi  = v9990->latchScrollAYHi;
     out->scrollBYHi  = v9990->latchScrollBYHi;
 
-    memcpy(out->regs, v9990->regs, sizeof(out->regs));
+    debugRegisters(v9990, out->regs);
     out->liveR13 = v9990->regs[R_PALETTE_CTRL];
     if (pic) {
         out->regs[R_PALETTE_CTRL] = v9990->picR13;
     }
-    out->regs[R_CMD_BORDER_LO] = (UInt8)borderX;
-    out->regs[R_CMD_BORDER_HI] = (UInt8)(borderX >> 8);
     for (i = 0; i < 16; i++) {
         out->ports[i] = peekPort(v9990, i, time);
     }
@@ -2188,7 +2218,7 @@ V9990* v9990Create(void)
     powerOn(v9990);
 
     v9990->videoHandle = videoManagerRegister("V9990", v9990->frameBufferData, &videoCallbacks, v9990);
-    videoManagerSetRefreshRate(v9990->videoHandle, frameRate(v9990));
+    reportRates(v9990, v9990->videoHandle);
 
     v9990->debugHandle = debugDeviceRegister(DBGTYPE_VIDEO, "V9990", &debugCallbacks, v9990);
 

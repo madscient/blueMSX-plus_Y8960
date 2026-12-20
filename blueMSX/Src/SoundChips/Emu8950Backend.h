@@ -56,11 +56,15 @@ public:
     virtual bool   irqPending();
 
     virtual bool   setVoices(struct MixerVoices* voices, bool active);
+    virtual float  readOperators(struct SoundFmState& fm, struct SoundAdpcmState& pcm) const;
 
 private:
+    void          syncAdpcm();
+    void          restartCursor();
     void          armEos();
-    bool          deliverEos();
     static void   onEosTimer(void* ref, UInt32 time);
+    void          raiseAdpcmEos();
+    static void   onMemEosTimer(void* ref, UInt32 time);
     static void   voiceHook(void* ref, short* chOut, int count);
 
     struct __OPL* opl;
@@ -71,8 +75,16 @@ private:
     Int32         off, e1, e2;
     Int32         buffer[AUDIO_MONO_BUFFER_SIZE];
     BoardTimer*   eosTimer;
-    UInt32        eosAddr, eosStep;   /* ADPCM position when last armed */
-    bool          eosArmed;           /* a sample is being watched for its end */
+    /* ADPCM position the CPU sees, kept in emulated time; the chip's own
+    ** position follows the rendered audio. */
+    UInt32        curPlay, curDelta;
+    UInt8         curStart;
+    UInt32        curBase;            /* board time the cursor is up to */
+    UInt32        curRem;             /* board cycles since the last step */
+    /* EOS after the last byte written to the sample memory comes a little later. */
+    BoardTimer*   memEosTimer;
+    bool          memEosPending;
+    UInt32        memEosTime;
 };
 
 #endif

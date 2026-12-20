@@ -73,6 +73,8 @@
 #define CARTNAME_MAKOTO      "Makoto"
 #define CARTNAME_MOONSOUND   "MoonSound"
 #define CARTNAME_MSXAUDIO    "MSX-AUDIO"
+#define CARTNAME_SFG01       "SFG-01"
+#define CARTNAME_SFG05       "SFG-05"
 #define CARTNAME_MEGASCSI128 "128kB MEGA-SCSI"
 #define CARTNAME_MEGASCSI256 "256kB MEGA-SCSI"
 #define CARTNAME_MEGASCSI512 "512kB MEGA-SCSI"
@@ -87,6 +89,7 @@
 #define CARTNAME_MEGAFLSHSCCPLUS "MegaFlashRomSccPlus"
 #define CARTNAME_MEGAFLSHSCCPLUS_SD "MegaFlashRomSccPlusSD"
 #define CARTNAME_ROOKIEDRIVE "RookieDriveNX"
+#define CARTNAME_SMXWIFI     "SM-X WiFi"
 #define CARTNAME_GFX9000     "GFX9000"
 #define CARTNAME_VIDEO9000   "Video9000"
 #define CARTNAME_V9968CART   "V9968Cartridge"
@@ -194,6 +197,12 @@ enum {
     P_VIDEO_SIZEX7,
     P_VIDEO_SIZEX8,
     P_VIDEO_SIZEFULLSCREEN 
+};
+
+enum {
+    P_MENUBAR_ALWAYS = 0,
+    P_MENUBAR_HOVER,
+    P_MENUBAR_HIDDEN
 };
 
 enum { 
@@ -548,6 +557,7 @@ typedef struct {
         int disabled;
         int ethIndex;
         char macAddress[64];
+        int acceptOtherDevices;     /* passive TCP connections and UDP accept other hosts, not only this PC */
     } Eth;
 } PortProperties;
 
@@ -561,6 +571,8 @@ typedef struct {
     int showStatePreview;
     int usePngScreenshots;
     char themeName[128];
+    /* Menu strip of the None theme in a window: P_MENUBAR_*. */
+    int  menuBarMode;
     struct {  
         long left; 
         long top; 
@@ -572,6 +584,9 @@ typedef struct {
 /* Capture properties: paths, formats, filename behavior, completion notification. */
 enum { CAP_AUDIO_WAV = 0, CAP_AUDIO_MP3 = 1, CAP_AUDIO_AAC = 2 };
 enum { CAP_VIDEO_H264 = 0, CAP_VIDEO_HEVC = 1 };
+/* A live recording at a speed other than normal: at the speed it was seen, or every
+** frame and its sound as if run at normal speed. */
+enum { CAP_SPEED_SHOWN = 0, CAP_SPEED_NORMAL = 1 };
 enum { CAP_IMG_PNG = 0, CAP_IMG_BMP = 1 };
 
 typedef struct {
@@ -583,6 +598,7 @@ typedef struct {
     int  audioFormat;
     int  audioBitrateKbps;
     int  videoCodec;
+    int  speedRecording;
     int  screenshotFormat;
 
     int  audioPromptFilename;
@@ -612,6 +628,7 @@ typedef struct ToolWindowPlacement {
 ** views' toggles, one field each. */
 typedef struct VdpViewerProperties {
     ToolWindowPlacement window;
+    int  open;              /* when the program quit */
     int  mapOpen;
     int  paneOpen;
     int  paneWidth;
@@ -673,10 +690,23 @@ typedef struct ControlDeckProperties {
     int  open;
 } ControlDeckProperties;
 
-/* The Detailed Mixer: only where it was; its sound settings are not kept. */
+/* The Detailed Mixer: where it was, what it shows and whether it was open when the program quit; its sound settings
+** are not kept. */
 typedef struct DetailedMixerProperties {
     ToolWindowPlacement window;
+    int  open;
+    char view[8];           /* "strips" or "rows" */
+    char chips[512];        /* as the Audio Viewer's below */
+    char folded[512];
 } DetailedMixerProperties;
+
+typedef struct AudioViewerProperties {
+    ToolWindowPlacement window;
+    int  open;              /* when the program quit */
+    char chips[512];        /* ids in the order shown, "-" before hidden ones; chips not named are shown */
+    char folded[512];
+    int  outputOverlay;     /* left and right drawn over each other */
+} AudioViewerProperties;
 
 typedef struct Properties {
     EmulationProperties emulation;
@@ -700,6 +730,7 @@ typedef struct Properties {
     VdpViewerProperties vdpViewer;
     ControlDeckProperties controlDeck;
     DetailedMixerProperties detailedMixer;
+    AudioViewerProperties audioViewer;
 } Properties;
 
 Properties* propCreate(int useDefault, 
@@ -736,5 +767,11 @@ void propertiesGetOpllFilterHz(int mode, const SoundChip* chip,
 /* True when `name` is a CARTNAME_* Special-Cart marker rather than a
 ** real ROM file path. */
 int propertiesIsSpecialCartName(const char* name);
+
+/* True when the display driver can draw the video filter monitorType. */
+int propVideoFilterSupported(int driver, int monitorType);
+
+/* Sets a filter the driver cannot draw to none; 1 when it changed. */
+int propVideoFitFilter(Properties* properties);
 
 #endif

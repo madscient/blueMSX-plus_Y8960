@@ -87,6 +87,7 @@ void langInitChineseSimplified(LanguageStrings* ls)
     ls->errorUnknownFileType    = "无法打开文件：文件类型未知。";
     ls->errorCartV9968WithV9990 = "V9968 卡带无法与 GFX9000 或 Video9000 同时插入，因为两者都会接管画面。请先取出另一个卡带。";
     ls->errorCartTwice          = "%s 卡带无法同时插入两个插槽，因为两者会使用相同的 I/O 端口。请先取出另一个卡带。";
+    ls->errorCartTwiceEthernet  = "%s 卡带无法同时插入两个插槽，因为两者会使用同一个以太网接口。请先取出另一个卡带。";
     ls->errorCartBuiltIn        = "此机型已内置 %s，因此无法作为卡带插入。";
     ls->errorCartBuiltInRemoved = "此机型已内置 %s，因此已移除该卡带。";
     ls->errorDirDiskTooLarge    = "%d 个文件无法放入磁盘，已被排除。";
@@ -136,6 +137,9 @@ void langInitChineseSimplified(LanguageStrings* ls)
     ls->infoRecorderComplete    = "视频文件已保存：\n  %s";
     ls->infoToastSaved          = "已保存：%s";
     ls->infoToastAlreadyRecording   = "已在录制中";
+    ls->errorRecorderStopped        = "录像因错误而停止";
+    ls->infoRecorderNothingSaved    = "未录制到任何内容，因此未保存文件。";
+    ls->errorRecorderStillSaving    = "视频录制仍在保存中，因此无法将回放转换为视频。";
     ls->infoToastMouseConnected    = "PC 鼠标已连接到 MSX";
     ls->infoToastMouseDisconnected = "PC 鼠标已从 MSX 断开";
     ls->propControlsMouseSens      = "灵敏度:";
@@ -163,6 +167,9 @@ void langInitChineseSimplified(LanguageStrings* ls)
     ls->propCaptureAutoName         = "自动命名文件";
     ls->propCapturePromptName       = "提示输入文件名";
     ls->propCaptureShowToast        = "录制完成时显示通知";
+    ls->propCaptureSpeed            = "更改模拟速度时：";
+    ls->propCaptureSpeedShown       = "按显示的速度录制";
+    ls->propCaptureSpeedNormal      = "录制为正常速度视频";
 
 
     //----------------------
@@ -206,7 +213,7 @@ void langInitChineseSimplified(LanguageStrings* ls)
     ls->menuCartExternalRam     = "扩展内存";
     ls->menuCartEseRam          = "Ese-RAM";             // New in 2.7
     ls->menuCartEseSCC          = "Ese-SCC";             // New in 2.7
-    ls->menuCartMegaFlashRom    = "Mega Flash ROM";      // New in 2.7
+    ls->menuCartMegaFlashRom    = "MegaFlashROM";      // New in 2.7
     ls->menuCartFlashCart       = "闪存卡带";
     ls->menuCartSound           = "音源卡带";
     ls->menuCartVdp             = "VDP 卡带";
@@ -266,6 +273,7 @@ void langInitChineseSimplified(LanguageStrings* ls)
     ls->menuVideoInBitmap       = "位图文件";                        
     
     ls->menuEthInterface        = "Ethernet"; 
+    ls->menuEthAcceptOthers     = "接受来自其他设备的连接";
 
     ls->menuHelpHelp            = "帮助主题";
     ls->menuHelpAbout           = "关于 blueMSX+";
@@ -300,6 +308,7 @@ void langInitChineseSimplified(LanguageStrings* ls)
     ls->menuToolsCtrlEditor     = "控制器 / 键盘编辑器"; 
     ls->menuToolsMixer          = "混音器";
     ls->menuToolsMixerDetailed  = "详细混音器";
+    ls->menuToolsAudioViewer    = "音频查看器";
     ls->menuToolsVdpViewer      = "VDP 查看器";
     ls->menuToolsControlDeck    = "模拟控制栏";
     ls->menuToolsLoadMemory     = "加载内存";
@@ -375,6 +384,8 @@ void langInitChineseSimplified(LanguageStrings* ls)
     ls->activityVerbRunUntilStop = "运行至停止";
     ls->activityVerbBreakClearAll = "清除所有断点";
     ls->activityVerbScreenText = "读取屏幕文字";
+    ls->activityVerbSnapshotDelete = "删除快照";
+    ls->activityVerbMemorySave = "保存内存";
     ls->menuToolsDebugger       = "调试工具";               
     ls->menuToolsTrainer        = "作弊工具";                
     ls->menuToolsTraceLogger    = "追踪记录工具";           
@@ -451,6 +462,7 @@ void langInitChineseSimplified(LanguageStrings* ls)
     ls->dlgPhysDriveInUse       = "该驱动器正被 Windows 或其他程序使用。请关闭正在使用它的文件和窗口，然后重试。";
     ls->dlgPhysDriveFailed      = "无法打开该驱动器。";
     ls->infoRewindNoMedium      = "已插入物理驱动器时，或 MSX 对目录的更改尚未写入时，无法回退模拟。";
+    ls->infoRewindNoNetwork     = "正在使用网络时或刚使用网络后，无法回退模拟。";
 
     ls->dlgAboutTitle           = "blueMSX+ - 关于";
 
@@ -581,7 +593,7 @@ void langInitChineseSimplified(LanguageStrings* ls)
     ls->enumOpllFilterCustom    = "自定义";
     ls->propSndMsxMusic         = " MSX-MUSIC";
     ls->propSndMsxAudio         = " MSX-AUDIO";
-    ls->propSndMoonsound         = " Moonsound";
+    ls->propSndMoonsound         = " MoonSound";
     ls->propSndMt32ToGm         = " 映射 MT-32 乐器为一般 MIDI 设备";
 
     ls->propPortsLptGB          = "并行端口 ";
@@ -618,6 +630,12 @@ void langInitChineseSimplified(LanguageStrings* ls)
 
     ls->propThemeGB             = "布景主题 ";
     ls->propTheme               = "布景主题:";
+    ls->propThemeNone           = "无 (仅显示窗口)";
+    ls->propMenuBar             = "菜单栏:";
+    ls->propMenuBarAlways       = "始终显示";
+    ls->propMenuBarHover        = "鼠标指针位于顶部边缘时显示";
+    ls->propMenuBarHidden       = "隐藏";
+    ls->sysMenuShowMenuBar      = "显示菜单栏";
 
     ls->propCdromGB             = "CD-ROM ";         // New in 2.7
     ls->propCdromMethod         = "Access Method:";  // New in 2.7
@@ -861,6 +879,7 @@ void langInitChineseSimplified(LanguageStrings* ls)
     ls->shortcutY8950BackendCycle  = "切换 MSX-AUDIO 音频后端";
     ls->shortcutSizeMinimized   = "最小化窗口";
     ls->shortcutToggleFullscren = "切换全屏幕";
+    ls->shortcutMenuBarToggle   = "显示/隐藏菜单栏";
     ls->shortcutVolumeIncrease  = "增大音量";
     ls->shortcutVolumeDecrease  = "减小音量";
     ls->shortcutVolumeMute      = "静音";

@@ -234,6 +234,19 @@ ValueNamePair CapVideoCodecPair[] = {
     { -1,                          "" },
 };
 
+ValueNamePair CapSpeedPair[] = {
+    { CAP_SPEED_SHOWN,             "shown" },
+    { CAP_SPEED_NORMAL,            "normal" },
+    { -1,                          "" },
+};
+
+ValueNamePair MenuBarModePair[] = {
+    { P_MENUBAR_ALWAYS,            "always" },
+    { P_MENUBAR_HOVER,             "hover" },
+    { P_MENUBAR_HIDDEN,            "hidden" },
+    { -1,                          "" },
+};
+
 ValueNamePair CapImgFormatPair[] = {
     { CAP_IMG_PNG,                 "png" },
     { CAP_IMG_BMP,                 "bmp" },
@@ -275,6 +288,7 @@ void propInitDefaults(Properties* properties, int langType, PropKeyboardLanguage
     properties->settings.portable             = 0;
     
     strcpy(properties->settings.themeName, themeName);
+    properties->settings.menuBarMode          = P_MENUBAR_HOVER;
 
     memset(properties->settings.windowPos, 0, sizeof(properties->settings.windowPos));
 
@@ -340,7 +354,7 @@ void propInitDefaults(Properties* properties, int langType, PropKeyboardLanguage
     properties->video.recordHdr             = 0;     /* default: SDR recording */
     properties->video.colorSaturationWidth  = 2;
     properties->video.detectActiveMonitor   = 1;
-    properties->video.captureFps            = 60;
+    properties->video.captureFps            = 0;     /* 0: the replay's own frame rate */
     properties->video.captureSize           = 1;
     
     properties->video.d3d.aspectRatioType   = P_D3D_AR_AUTO;
@@ -510,6 +524,7 @@ void propInitDefaults(Properties* properties, int langType, PropKeyboardLanguage
     properties->vdpViewer.window.width = 0;
     properties->vdpViewer.window.height = 0;
     properties->vdpViewer.window.zoomPct = 100;
+    properties->vdpViewer.open = 0;
     properties->vdpViewer.mapOpen = 1;
     properties->vdpViewer.paneOpen = 1;
     properties->vdpViewer.paneWidth = 358;
@@ -574,6 +589,21 @@ void propInitDefaults(Properties* properties, int langType, PropKeyboardLanguage
     properties->detailedMixer.window.width = 0;
     properties->detailedMixer.window.height = 0;
     properties->detailedMixer.window.zoomPct = 100;
+    properties->detailedMixer.open = 0;
+    strcpy(properties->detailedMixer.view, "strips");
+    properties->detailedMixer.chips[0] = 0;
+    properties->detailedMixer.folded[0] = 0;
+
+    properties->audioViewer.window.dpi = 96;
+    properties->audioViewer.window.x = 0;
+    properties->audioViewer.window.y = 0;
+    properties->audioViewer.window.width = 0;
+    properties->audioViewer.window.height = 0;
+    properties->audioViewer.window.zoomPct = 100;
+    properties->audioViewer.open = 0;
+    properties->audioViewer.chips[0] = 0;
+    properties->audioViewer.folded[0] = 0;
+    properties->audioViewer.outputOverlay = 0;
 
     for (i = 0; i < PROP_MAX_CARTS; i++) {
         properties->media.carts[i].fileName[0] = 0;
@@ -636,6 +666,7 @@ void propInitDefaults(Properties* properties, int langType, PropKeyboardLanguage
     properties->ports.Eth.ethIndex       = -1;
     properties->ports.Eth.disabled       = 0;
     strcpy(properties->ports.Eth.macAddress, "00:00:00:00:00:00");
+    properties->ports.Eth.acceptOtherDevices = 0;
 
 #ifndef NO_FILE_HISTORY
     for (i = 0; i < MAX_HISTORY; i++) {
@@ -663,6 +694,7 @@ void propInitDefaults(Properties* properties, int langType, PropKeyboardLanguage
     properties->capture.audioFormat              = CAP_AUDIO_WAV;
     properties->capture.audioBitrateKbps         = 192;
     properties->capture.videoCodec               = CAP_VIDEO_H264;
+    properties->capture.speedRecording           = CAP_SPEED_SHOWN;
     properties->capture.screenshotFormat         = CAP_IMG_PNG;
     properties->capture.audioPromptFilename      = 0;
     properties->capture.videoPromptFilename      = 0;
@@ -735,6 +767,7 @@ static void propLoad(Properties* properties)
     /* usePngScreenshots no longer loaded from INI -- PNG is the only format. */
     GET_ENUM_VALUE_2(propFile, settings, portable, BoolPair);
     GET_STR_VALUE_2(propFile, settings, themeName);
+    GET_ENUM_VALUE_2(propFile, settings, menuBarMode, MenuBarModePair);
 
     GET_ENUM_VALUE_2(propFile, emulation, ejectMediaOnExit, BoolPair);
     GET_ENUM_VALUE_2(propFile, emulation, registerFileTypes, BoolPair);
@@ -945,6 +978,7 @@ static void propLoad(Properties* properties)
     GET_INT_VALUE_3(propFile, ports, Eth, ethIndex);
     GET_INT_VALUE_3(propFile, ports, Eth, disabled);
     GET_STR_VALUE_3(propFile, ports, Eth, macAddress);
+    GET_ENUM_VALUE_3(propFile, ports, Eth, acceptOtherDevices, YesNoPair);
     
     
     GET_INT_VALUE_2(propFile, cartridge, defaultType);
@@ -970,6 +1004,7 @@ static void propLoad(Properties* properties)
     GET_INT_VALUE_3(propFile, vdpViewer, window, width);
     GET_INT_VALUE_3(propFile, vdpViewer, window, height);
     GET_INT_VALUE_3(propFile, vdpViewer, window, zoomPct);
+    GET_ENUM_VALUE_2(propFile, vdpViewer, open, YesNoPair);
     GET_ENUM_VALUE_2(propFile, vdpViewer, mapOpen, BoolPair);
     GET_ENUM_VALUE_2(propFile, vdpViewer, paneOpen, BoolPair);
     GET_INT_VALUE_2(propFile, vdpViewer, paneWidth);
@@ -1034,6 +1069,21 @@ static void propLoad(Properties* properties)
     GET_INT_VALUE_3(propFile, detailedMixer, window, width);
     GET_INT_VALUE_3(propFile, detailedMixer, window, height);
     GET_INT_VALUE_3(propFile, detailedMixer, window, zoomPct);
+    GET_ENUM_VALUE_2(propFile, detailedMixer, open, YesNoPair);
+    GET_STR_VALUE_2(propFile, detailedMixer, view);
+    GET_STR_VALUE_2(propFile, detailedMixer, chips);
+    GET_STR_VALUE_2(propFile, detailedMixer, folded);
+
+    GET_INT_VALUE_3(propFile, audioViewer, window, dpi);
+    GET_INT_VALUE_3(propFile, audioViewer, window, x);
+    GET_INT_VALUE_3(propFile, audioViewer, window, y);
+    GET_INT_VALUE_3(propFile, audioViewer, window, width);
+    GET_INT_VALUE_3(propFile, audioViewer, window, height);
+    GET_INT_VALUE_3(propFile, audioViewer, window, zoomPct);
+    GET_ENUM_VALUE_2(propFile, audioViewer, open, YesNoPair);
+    GET_STR_VALUE_2(propFile, audioViewer, chips);
+    GET_STR_VALUE_2(propFile, audioViewer, folded);
+    GET_ENUM_VALUE_2(propFile, audioViewer, outputOverlay, YesNoPair);
 
     GET_STR_VALUE_2(propFile,  capture, audioDir);
     GET_STR_VALUE_2(propFile,  capture, videoDir);
@@ -1042,6 +1092,7 @@ static void propLoad(Properties* properties)
     GET_ENUM_VALUE_2(propFile, capture, audioFormat,              CapAudioFormatPair);
     GET_INT_VALUE_2(propFile,  capture, audioBitrateKbps);
     GET_ENUM_VALUE_2(propFile, capture, videoCodec,               CapVideoCodecPair);
+    GET_ENUM_VALUE_2(propFile, capture, speedRecording,           CapSpeedPair);
     GET_ENUM_VALUE_2(propFile, capture, screenshotFormat,         CapImgFormatPair);
     GET_ENUM_VALUE_2(propFile, capture, audioPromptFilename,      BoolPair);
     GET_ENUM_VALUE_2(propFile, capture, videoPromptFilename,      BoolPair);
@@ -1177,6 +1228,7 @@ void propSave(Properties* properties)
     if (appConfigGetString("singletheme", NULL) == NULL) {
         SET_STR_VALUE_2(propFile, settings, themeName);
     }
+    SET_ENUM_VALUE_2(propFile, settings, menuBarMode, MenuBarModePair);
 
     SET_ENUM_VALUE_2(propFile, emulation, ejectMediaOnExit, YesNoPair);
     SET_ENUM_VALUE_2(propFile, emulation, registerFileTypes, YesNoPair);
@@ -1382,6 +1434,7 @@ void propSave(Properties* properties)
     SET_INT_VALUE_3(propFile, ports, Eth, ethIndex);
     SET_INT_VALUE_3(propFile, ports, Eth, disabled);
     SET_STR_VALUE_3(propFile, ports, Eth, macAddress);
+    SET_ENUM_VALUE_3(propFile, ports, Eth, acceptOtherDevices, YesNoPair);
     
     SET_INT_VALUE_2(propFile, cartridge, defaultType);
 
@@ -1406,6 +1459,7 @@ void propSave(Properties* properties)
     SET_INT_VALUE_3(propFile, vdpViewer, window, width);
     SET_INT_VALUE_3(propFile, vdpViewer, window, height);
     SET_INT_VALUE_3(propFile, vdpViewer, window, zoomPct);
+    SET_ENUM_VALUE_2(propFile, vdpViewer, open, YesNoPair);
     SET_ENUM_VALUE_2(propFile, vdpViewer, mapOpen, YesNoPair);
     SET_ENUM_VALUE_2(propFile, vdpViewer, paneOpen, YesNoPair);
     SET_INT_VALUE_2(propFile, vdpViewer, paneWidth);
@@ -1470,6 +1524,21 @@ void propSave(Properties* properties)
     SET_INT_VALUE_3(propFile, detailedMixer, window, width);
     SET_INT_VALUE_3(propFile, detailedMixer, window, height);
     SET_INT_VALUE_3(propFile, detailedMixer, window, zoomPct);
+    SET_ENUM_VALUE_2(propFile, detailedMixer, open, YesNoPair);
+    SET_STR_VALUE_2(propFile, detailedMixer, view);
+    SET_STR_VALUE_2(propFile, detailedMixer, chips);
+    SET_STR_VALUE_2(propFile, detailedMixer, folded);
+
+    SET_INT_VALUE_3(propFile, audioViewer, window, dpi);
+    SET_INT_VALUE_3(propFile, audioViewer, window, x);
+    SET_INT_VALUE_3(propFile, audioViewer, window, y);
+    SET_INT_VALUE_3(propFile, audioViewer, window, width);
+    SET_INT_VALUE_3(propFile, audioViewer, window, height);
+    SET_INT_VALUE_3(propFile, audioViewer, window, zoomPct);
+    SET_ENUM_VALUE_2(propFile, audioViewer, open, YesNoPair);
+    SET_STR_VALUE_2(propFile, audioViewer, chips);
+    SET_STR_VALUE_2(propFile, audioViewer, folded);
+    SET_ENUM_VALUE_2(propFile, audioViewer, outputOverlay, YesNoPair);
 
     SET_STR_VALUE_2(propFile,  capture, audioDir);
     SET_STR_VALUE_2(propFile,  capture, videoDir);
@@ -1478,6 +1547,7 @@ void propSave(Properties* properties)
     SET_ENUM_VALUE_2(propFile, capture, audioFormat,              CapAudioFormatPair);
     SET_INT_VALUE_2(propFile,  capture, audioBitrateKbps);
     SET_ENUM_VALUE_2(propFile, capture, videoCodec,               CapVideoCodecPair);
+    SET_ENUM_VALUE_2(propFile, capture, speedRecording,           CapSpeedPair);
     SET_ENUM_VALUE_2(propFile, capture, screenshotFormat,         CapImgFormatPair);
     SET_ENUM_VALUE_2(propFile, capture, audioPromptFilename,      YesNoPair);
     SET_ENUM_VALUE_2(propFile, capture, videoPromptFilename,      YesNoPair);
@@ -1652,6 +1722,22 @@ void propertiesGetOpllFilterHz(int mode, const SoundChip* chip,
     if (outHpfHz) *outHpfHz = hpf;
 }
 
+int propVideoFilterSupported(int driver, int monitorType)
+{
+    /* The Direct3D 12 shader has no Scale2x or Hq2x. */
+    return driver != P_VIDEO_DRVDIRECTX_D3D12 ||
+           (monitorType != P_VIDEO_PALSCALE2X && monitorType != P_VIDEO_PALHQ2X);
+}
+
+int propVideoFitFilter(Properties* properties)
+{
+    if (propVideoFilterSupported(properties->video.driver, properties->video.monitorType)) {
+        return 0;
+    }
+    properties->video.monitorType = P_VIDEO_PALNONE;
+    return 1;
+}
+
 int propertiesIsSpecialCartName(const char* name)
 {
     static const char* const kMarkers[] = {
@@ -1680,7 +1766,8 @@ int propertiesIsSpecialCartName(const char* name)
         CARTNAME_WAVESCSI128, CARTNAME_WAVESCSI256, CARTNAME_WAVESCSI512,
         CARTNAME_WAVESCSI1MB,
         CARTNAME_ESESCC128,   CARTNAME_ESESCC256,   CARTNAME_ESESCC512,
-        CARTNAME_Y8960,
+        CARTNAME_Y8960,       CARTNAME_SMXWIFI,     CARTNAME_SFG01,
+        CARTNAME_SFG05,
     };
     size_t i;
     if (!name || !*name) return 0;

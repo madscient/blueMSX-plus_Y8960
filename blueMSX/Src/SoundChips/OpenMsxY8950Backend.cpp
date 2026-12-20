@@ -30,6 +30,7 @@
 extern "C" {
 #include "Board.h"
 #include "../Utils/SaveState.h"
+#include "SoundState.h"
 }
 
 #define FREQUENCY  3579545
@@ -155,6 +156,10 @@ UInt8 OpenMsxY8950Backend::readIo(int port)
         mixerSync(boardGetMixer());
         inst->chip.readStatus((openmsx::EmuTime)boardSystemTime());
     }
+    else if (latchedAddr == 0x0F) {
+        /* Reads the sample memory, which moves its pointer. */
+        return inst->chip.readReg(0x0F, (openmsx::EmuTime)boardSystemTime());
+    }
     return peekIo(port);
 }
 
@@ -174,6 +179,16 @@ UInt8 OpenMsxY8950Backend::peekIo(int port)
 UInt8 OpenMsxY8950Backend::readReg(int reg)
 {
     return regCache[reg & 0xff];
+}
+
+UInt32 OpenMsxY8950Backend::readSamples(UInt32 address, UInt8* dst, UInt32 count)
+{
+    return inst->chip.blueMsxAdpcmRead(address, dst, count);
+}
+
+float OpenMsxY8950Backend::readOperators(SoundFmState& fm, SoundAdpcmState& pcm) const
+{
+    return inst->chip.readState(fm, pcm);
 }
 
 void OpenMsxY8950Backend::saveState()

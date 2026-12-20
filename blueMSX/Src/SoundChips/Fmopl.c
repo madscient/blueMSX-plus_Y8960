@@ -18,6 +18,7 @@
 #include <stdarg.h>
 #include <math.h>
 #include "Fmopl.h"
+#include "SoundState.h"
 #include "Switches.h"
 #include "SaveState.h"
 #include "Board.h"
@@ -714,8 +715,8 @@ static void	OPL_initalize(FM_OPL *OPL)
 		OPL->FN_TABLE[fn] =	(UINT32)(OPL->freqbase * fn	* FREQ_RATE	* (1<<7) / 2);
 	}
 	/* LFO freq.table */
-	OPL->amsIncr = (INT32)(OPL->rate ? (DoubleT)AMS_ENT*(1<<AMS_SHIFT) /	OPL->rate *	3.7	* ((DoubleT)OPL->clock/3600000) : 0);
-	OPL->vibIncr = (INT32)(OPL->rate ? (DoubleT)VIB_ENT*(1<<VIB_SHIFT) /	OPL->rate *	6.4	* ((DoubleT)OPL->clock/3600000) : 0);
+	OPL->amsIncr = (INT32)(OPL->rate ? (DoubleT)AMS_ENT*(1<<AMS_SHIFT) /	OPL->baseRate *	3.7	* ((DoubleT)OPL->clock/3600000) : 0);
+	OPL->vibIncr = (INT32)(OPL->rate ? (DoubleT)VIB_ENT*(1<<VIB_SHIFT) /	OPL->baseRate *	6.4	* ((DoubleT)OPL->clock/3600000) : 0);
 }
 
 /* ---------- write	a OPL registers	---------- */
@@ -1150,7 +1151,7 @@ void OPLResetChip(FM_OPL *OPL)
 	{
 		YM_DELTAT *DELTAT =	OPL->deltat;
 
-		DELTAT->freqbase = OPL->freqbase;
+		DELTAT->freqbase = OPL->freqbase * (OPL->rate / OPL->baseRate);
 		DELTAT->output_pointer = &outd;
 #ifdef MSX_AUDIO
 		DELTAT->portshift =	2;
@@ -1362,9 +1363,7 @@ int Y8950LoadState(FM_OPL *OPL)
     OPL->ams_table_idx      = saveStateGet(state, "ams_table_idx",      0);
     OPL->vib_table_idx      = saveStateGet(state, "vib_table_idx",      0);
     OPL->amsCnt             = saveStateGet(state, "amsCnt",             0);
-    OPL->amsIncr            = saveStateGet(state, "amsIncr",            0);
     OPL->vibCnt             = saveStateGet(state, "vibCnt",             0);
-    OPL->vibIncr            = saveStateGet(state, "vibIncr",            0);
     OPL->wavesel            = (UInt8)saveStateGet(state, "wavesel",            0);
     OPL->dacSampleVolume    = saveStateGet(state, "dacSampleVolume",    0);
     OPL->dacOldSampleVolume = saveStateGet(state, "dacOldSampleVolume", 0);
@@ -1644,3 +1643,26 @@ void Y8950SaveState(FM_OPL *OPL)
     saveStateClose(state);
 }
 
+float OPLReadState(const FM_OPL *OPL, SoundFmState *fm, SoundAdpcmState *pcm)
+{
+	int i;
+
+	for (i = 0; i < 18; i++) {
+		const OPL_SLOT *SLOT = &OPL->P_CH[i / 2].SLOT[i & 1];
+		SoundFmOperator *op = &fm->ch[i / 2].op[i & 1];
+		int level = ENV_CURVE[SLOT->evc >> ENV_BITS];
+		int keyOn = OPL->P_CH[i / 2].keyon;
+
+		/* With the key down, a percussive envelope falls in what this engine calls the release. */
+		op->stage    = SLOT->evc >= EG_OFF ? SOUND_OFF :
+		               SLOT->evm == ENV_MOD_AR ? SOUND_ATTACK :
+		               SLOT->evm == ENV_MOD_DR ? (SLOT->evs == 0 && SLOT->evc >= SLOT->SL ? SOUND_SUSTAIN : SOUND_DECAY) :
+		               keyOn ? SOUND_SUSTAIN : SOUND_RELEASE;
+		op->envelope = (UInt16)(level * 32 * EG_STEP);
+		op->total    = (UInt16)(SLOT->TLL * 32 * EG_STEP);
+	}
+	pcm->position = OPL->deltat->now_addr >> 1;
+	pcm->playing  = OPL->deltat->flag && (OPL->deltat->reg[0] & 0x20);    /* heard with SP-OFF too in this core */
+	/* A voice's samples have 10 of the table's 26 bits cut off. */
+	return (float)(((1 << TL_BITS) - 1) >> (OPL_OUTSB - 3));
+}

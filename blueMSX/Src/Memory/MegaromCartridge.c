@@ -65,6 +65,9 @@
 #include "romMapperKorean80.h"
 #include "romMapperKorean90.h"
 #include "romMapperKorean126.h"
+#include "romMapperKorean128.h"
+#include "romMapperNamco.h"
+#include "romMapperWonderKid.h"
 #include "romMapperKonamiSynth.h"
 #include "romMapperKonamiKeyboardMaster.h"
 #include "romMapperKonamiWordPro.h"
@@ -127,6 +130,8 @@
 #include "romMapperSg1000RamExpander.h"
 #include "romMapperMuPack.h"
 #include "romMapperY8960.h"
+#include "romMapperSmxWifi.h"
+#include "Properties.h"
 
 #include <stdlib.h>
 #include <string.h>
@@ -147,6 +152,23 @@ typedef struct {
 CartridgeInfo cartridgeInfo;
 
 
+/* Looks up the Shared Roms file name and ROM size for an SFG cart name.
+** Returns 0 for any other cart. */
+static int sfgSharedRom(const char* cart, const char** file, int* size)
+{
+    if (strcmp(cart, CARTNAME_SFG01) == 0) {
+        *file = SFG01_ROM_FILE;
+        *size = SFG01_ROM_SIZE;
+        return 1;
+    }
+    if (strcmp(cart, CARTNAME_SFG05) == 0) {
+        *file = SFG05_ROM_FILE;
+        *size = SFG05_ROM_SIZE;
+        return 1;
+    }
+    return 0;
+}
+
 void cartridgeSetSlotInfo(int cartNo, int slot, int sslot) 
 {
     cartridgeInfo.cart[cartNo].slot  = slot;
@@ -161,6 +183,8 @@ int cartridgeInsert(int cartNo, RomType romType, const char* cart, const char* c
     int size;
     int slot  = cartridgeInfo.cart[cartNo].slot;
     int sslot = cartridgeInfo.cart[cartNo].sslot;
+    const char* sfgFile;
+    int sfgSize;
 
     // Delete old cartridge
     slotRemove(slot, sslot);
@@ -405,6 +429,12 @@ int cartridgeInsert(int cartNo, RomType romType, const char* cart, const char* c
         else if (strcmp(cart, "MoonSound") == 0) {
             buf = romLoadShared(ROM_MOONSOUND, "MOONSOUND.rom", &size);
         }
+        else if (strcmp(cart, CARTNAME_SMXWIFI) == 0) {
+            buf = romLoadShared(ROM_SMXWIFI, SMX_WIFI_ROM_FILE, &size);
+        }
+        else if (sfgSharedRom(cart, &sfgFile, &sfgSize)) {
+            buf = romLoadShared(romType, sfgFile, &size);
+        }
         else {
             buf = romLoad(cart, cartZip, &size);
         }
@@ -482,6 +512,18 @@ int cartridgeInsert(int cartNo, RomType romType, const char* cart, const char* c
                     success &= romMapperMsxAudioCreate(romName, NULL, 0, slot, sslot, 0);
                 }
                 break;
+
+            case ROM_SMXWIFI:
+                success &= romMapperSmxWifiCreate(NULL, 0, slot, sslot);
+                break;
+
+            case ROM_YAMAHASFG01:
+            case ROM_YAMAHASFG05:
+                /* The YM2151 and the MIDI ports still work without the ROM. */
+                if (sfgSharedRom(cart, &sfgFile, &sfgSize)) {
+                    success &= romMapperSfg05Create(romName, NULL, sfgSize, slot, sslot, 0);
+                }
+                break;
             }
             break;
         }
@@ -510,6 +552,10 @@ int cartridgeInsert(int cartNo, RomType romType, const char* cart, const char* c
 
         case ROM_PLAIN:
             success &= romMapperPlainCreate(romName, buf, size, slot, sslot, 0);
+            break;
+
+        case ROM_NAMCO:
+            success &= romMapperNamcoCreate(romName, buf, size, slot, sslot, 2);
             break;
 
         case ROM_NETTOUYAKYUU:
@@ -592,6 +638,13 @@ int cartridgeInsert(int cartNo, RomType romType, const char* cart, const char* c
 
         case ROM_OBSONET:
             success &= romMapperObsonetCreate(romName, buf, size, slot, sslot, 2);
+            break;
+
+        case ROM_SMXWIFI:
+            if (size != SMX_WIFI_ROM_SIZE && strcmp(cart, CARTNAME_SMXWIFI) == 0) {
+                romRejectShared(ROM_SMXWIFI, SMX_WIFI_ROM_FILE);
+            }
+            success &= romMapperSmxWifiCreate(buf, size, slot, sslot);
             break;
 
         case ROM_NOWIND:
@@ -690,7 +743,11 @@ int cartridgeInsert(int cartNo, RomType romType, const char* cart, const char* c
             break;
             
         case ROM_ASCII8:
-            success &= romMapperASCII8Create(romName, buf, size, slot, sslot, 2);
+            success &= romMapperASCII8Create(romName, buf, size, slot, sslot, 2, 0);
+            break;
+
+        case ROM_ASCII8R:
+            success &= romMapperASCII8Create(romName, buf, size, slot, sslot, 2, 1);
             break;
             
         case ROM_ASCII16:
@@ -753,16 +810,29 @@ int cartridgeInsert(int cartNo, RomType romType, const char* cart, const char* c
             success &= romMapperKorean126Create(romName, buf, size, slot, sslot, 2);
             break;
 
+        case ROM_KOREAN128:
+            success &= romMapperKorean128Create(romName, buf, size, slot, sslot, 2);
+            break;
+
+        case ROM_WONDERKID:
+            success &= romMapperWonderKidCreate(romName, buf, size, slot, sslot, 0);
+            break;
+
         case ROM_MSXAUDIO:
             success &= romMapperMsxAudioCreate(romName, buf, size, slot, sslot, 0);
             break;
 
         case ROM_YAMAHASFG01:
-            success &= romMapperSfg05Create(romName, buf, size, slot, sslot, 0);
-            break;
-
         case ROM_YAMAHASFG05:
-            success &= romMapperSfg05Create(romName, buf, size, slot, sslot, 0);
+            /* A Shared Roms file of another size is not used: it would make the
+            ** other model or fail the insert. */
+            if (sfgSharedRom(cart, &sfgFile, &sfgSize) && size != sfgSize) {
+                romRejectShared(romType, sfgFile);
+                success &= romMapperSfg05Create(romName, NULL, sfgSize, slot, sslot, 0);
+            }
+            else {
+                success &= romMapperSfg05Create(romName, buf, size, slot, sslot, 0);
+            }
             break;
 
         case ROM_YAMAHANET:

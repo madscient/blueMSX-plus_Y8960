@@ -87,6 +87,7 @@ void langInitDutch(LanguageStrings* ls)
     ls->errorUnknownFileType    = "Kan het bestand niet openen: onbekend bestandstype.";
     ls->errorCartV9968WithV9990 = "De V9968-cartridge kan niet samen met een GFX9000 of Video9000 worden ingevoerd, omdat beide het beeld overnemen. Verwijder eerst de andere cartridge.";
     ls->errorCartTwice          = "De %s-cartridge kan niet in beide slots tegelijk worden ingevoerd, omdat beide dezelfde I/O-poorten zouden gebruiken. Verwijder eerst de andere cartridge.";
+    ls->errorCartTwiceEthernet  = "De %s-cartridge kan niet in beide slots tegelijk worden ingevoerd, omdat beide dezelfde Ethernet-koppeling zouden gebruiken. Verwijder eerst de andere cartridge.";
     ls->errorCartBuiltIn        = "Deze machine heeft %s ingebouwd; het kan niet als cartridge worden geplaatst.";
     ls->errorCartBuiltInRemoved = "Deze machine heeft %s ingebouwd; de cartridge is verwijderd.";
     ls->errorDirDiskTooLarge    = "%d bestand(en) pasten niet op de schijf en zijn weggelaten.";
@@ -136,6 +137,9 @@ void langInitDutch(LanguageStrings* ls)
     ls->infoRecorderComplete    = "Videobestand opgeslagen:\n  %s";
     ls->infoToastSaved          = "Opgeslagen: %s";
     ls->infoToastAlreadyRecording   = "Opname al actief";
+    ls->errorRecorderStopped        = "Video-opname gestopt door een fout";
+    ls->infoRecorderNothingSaved    = "Er is niets opgenomen, dus er is geen bestand opgeslagen.";
+    ls->errorRecorderStillSaving    = "De video-opname wordt nog opgeslagen, dus de replay kon niet naar video worden gerenderd.";
     ls->infoToastMouseConnected    = "PC-muis verbonden met MSX";
     ls->infoToastMouseDisconnected = "PC-muis losgekoppeld van MSX";
     ls->propControlsMouseSens      = "Gevoeligheid:";
@@ -163,6 +167,9 @@ void langInitDutch(LanguageStrings* ls)
     ls->propCaptureAutoName         = "Bestandsnaam automatisch";
     ls->propCapturePromptName       = "Vraag om bestandsnaam";
     ls->propCaptureShowToast        = "Toon melding bij voltooien";
+    ls->propCaptureSpeed            = "Bij andere emulatiesnelheid:";
+    ls->propCaptureSpeedShown       = "Opnemen zoals getoond";
+    ls->propCaptureSpeedNormal      = "Opnemen op normaal tempo";
 
 
     //----------------------
@@ -206,7 +213,7 @@ void langInitDutch(LanguageStrings* ls)
     ls->menuCartExternalRam     = "Extern RAM-geheugen";
     ls->menuCartEseRam          = "Ese-RAM";
     ls->menuCartEseSCC          = "Ese-SCC";
-    ls->menuCartMegaFlashRom    = "Mega Flash ROM";
+    ls->menuCartMegaFlashRom    = "MegaFlashROM";
     ls->menuCartFlashCart       = "Flash-cartridges";
     ls->menuCartSound           = "Geluidscartridges";
     ls->menuCartVdp             = "VDP-cartridges";
@@ -266,6 +273,7 @@ void langInitDutch(LanguageStrings* ls)
     ls->menuVideoInBitmap       = "Afbeedingsbestand";
 
     ls->menuEthInterface        = "Ethernet koppeling";
+    ls->menuEthAcceptOthers     = "Verbindingen van andere apparaten accepteren";
 
     ls->menuHelpHelp            = "Help";
     ls->menuHelpAbout           = "Over blueMSX+";
@@ -300,6 +308,7 @@ void langInitDutch(LanguageStrings* ls)
     ls->menuToolsCtrlEditor     = "Besturing";
     ls->menuToolsMixer          = "Geluidsmixer";
     ls->menuToolsMixerDetailed  = "Gedetailleerde geluidsmixer";
+    ls->menuToolsAudioViewer    = "Audioviewer";
     ls->menuToolsVdpViewer      = "VDP-viewer";
     ls->menuToolsControlDeck    = "Emulatiebediening";
     ls->menuToolsLoadMemory     = "Laden Geheugen";
@@ -375,6 +384,8 @@ void langInitDutch(LanguageStrings* ls)
     ls->activityVerbRunUntilStop = "uitvoeren tot stop";
     ls->activityVerbBreakClearAll = "alle breekpunten wissen";
     ls->activityVerbScreenText = "schermtekst lezen";
+    ls->activityVerbSnapshotDelete = "snapshot verwijderen";
+    ls->activityVerbMemorySave = "geheugen opslaan";
     ls->menuToolsDebugger       = "Debugger";
     ls->menuToolsTrainer        = "Trainer";
     ls->menuToolsTraceLogger    = "Trace Logger";
@@ -451,6 +462,7 @@ void langInitDutch(LanguageStrings* ls)
     ls->dlgPhysDriveInUse       = "Het station is in gebruik door Windows of een ander programma. Sluit de bestanden en vensters die het gebruiken en probeer het opnieuw.";
     ls->dlgPhysDriveFailed      = "Het station kon niet worden geopend.";
     ls->infoRewindNoMedium      = "Terugspoelen is niet beschikbaar zolang er een fysiek station is ingevoerd of zolang wijzigingen die de MSX in een map heeft aangebracht nog niet naar die map zijn geschreven.";
+    ls->infoRewindNoNetwork     = "Terugspoelen is niet beschikbaar terwijl het netwerk in gebruik is of vlak nadat het is gebruikt.";
 
     ls->dlgAboutTitle           = "Over blueMSX+";
 
@@ -581,7 +593,7 @@ void langInitDutch(LanguageStrings* ls)
     ls->enumOpllFilterCustom    = "Aangepast";
     ls->propSndMsxMusic         = " MSX-MUSIC";
     ls->propSndMsxAudio         = " MSX-AUDIO";
-    ls->propSndMoonsound        = " Moonsound";
+    ls->propSndMoonsound        = " MoonSound";
     ls->propSndMt32ToGm         = " Map MT-32-instrumenten naar General MIDI-indeling";
 
     ls->propPortsLptGB          = "Parallelle poort ";
@@ -618,6 +630,12 @@ void langInitDutch(LanguageStrings* ls)
 
     ls->propThemeGB             = "Thema ";
     ls->propTheme               = "Thema";
+    ls->propThemeNone           = "Geen (alleen venster)";
+    ls->propMenuBar             = "Menubalk";
+    ls->propMenuBarAlways       = "Altijd zichtbaar";
+    ls->propMenuBarHover        = "Zichtbaar als de aanwijzer bovenaan staat";
+    ls->propMenuBarHidden       = "Verborgen";
+    ls->sysMenuShowMenuBar      = "Menubalk weergeven";
 
     ls->propCdromGB             = "CD-ROM ";
     ls->propCdromMethod         = "Leesmethode:";
@@ -861,6 +879,7 @@ void langInitDutch(LanguageStrings* ls)
     ls->shortcutY8950BackendCycle  = "Schakel MSX-AUDIO audio backend";
     ls->shortcutSizeMinimized   = "Minimaliseer scherm";
     ls->shortcutToggleFullscren = "Kiezen volledig scherm of onvolledig scherm";
+    ls->shortcutMenuBarToggle   = "Menubalk weergeven/verbergen";
     ls->shortcutVolumeIncrease  = "Geluidsterkte verhogen";
     ls->shortcutVolumeDecrease  = "Geluidsterkte verminderen";
     ls->shortcutVolumeMute      = "Geluid uitzetten";

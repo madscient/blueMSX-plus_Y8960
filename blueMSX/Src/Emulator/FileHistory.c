@@ -141,6 +141,8 @@ void verifyFileHistory(char* history, RomType* historyType) {
             strcmp(fname, CARTNAME_MAKOTO)      &&
             strcmp(fname, CARTNAME_MOONSOUND)   &&
             strcmp(fname, CARTNAME_MSXAUDIO)    &&
+            strcmp(fname, CARTNAME_SFG01)       &&
+            strcmp(fname, CARTNAME_SFG05)       &&
             strcmp(fname, CARTNAME_FMPAC)       &&
             strcmp(fname, CARTNAME_PAC)         &&
             strcmp(fname, CARTNAME_GAMEREADER)  &&
@@ -177,6 +179,7 @@ void verifyFileHistory(char* history, RomType* historyType) {
             strcmp(fname, CARTNAME_MEGAFLSHSCCPLUS) &&
             strcmp(fname, CARTNAME_MEGAFLSHSCCPLUS_SD) &&
             strcmp(fname, CARTNAME_ROOKIEDRIVE) &&
+            strcmp(fname, CARTNAME_SMXWIFI)     &&
             strcmp(fname, CARTNAME_ASCII16X) &&
             strcmp(fname, CARTNAME_YAMANOOTO) &&
             strcmp(fname, CARTNAME_FLASHROMSCC) &&
@@ -478,6 +481,7 @@ int createSaveFileBaseName(char* fileBase,Properties* properties, int useExtende
                 properties->media.carts[i].type != ROM_GIDE                &&
                 properties->media.carts[i].type != ROM_GOUDASCSI           &&
                 properties->media.carts[i].type != ROM_ROOKIEDRIVE         &&
+                properties->media.carts[i].type != ROM_SMXWIFI             &&
                 properties->media.carts[i].type != ROM_GFX9000             &&
                 properties->media.carts[i].type != ROM_VIDEO9000           &&
                 properties->media.carts[i].type != ROM_V9968CART           &&
