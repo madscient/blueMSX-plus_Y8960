@@ -22,6 +22,8 @@ TUN0D   equ     07ff5h          ; tunnel to the OPLL, data
 
 init:
         di
+        ld      a, 002h                 ; the card starts muted: A5h bit 1
+        out     (0a5h), a
         ld      hl, regs
 send:
         ld      a, (hl)

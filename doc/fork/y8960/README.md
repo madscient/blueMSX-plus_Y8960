@@ -164,6 +164,7 @@ powershell -File doc/fork/y8960/tests/run-screen.ps1 -Exe <ビルド出力>/blue
 
 `pcmtest` は、SSG の 1ch、PCM（シングルバッファ、ダブルバッファ）、1 ビット音（ABh、AAh）、PCM（マスター 40h、SSG の音量 40h）、
 窓（`7FE0h`）から書いた PCM、約 3.9µs のパルスの列で作った 1 ビット音の 9 区間を、それぞれ約 1kHz の矩形波で鳴らす。
+最初に、`A5h` に書く前の SSG が聞こえないこと（カードがミュートで始まること）も見る。聞こえれば区間が 1 つ増えて落ちる。
 続く 5 区間は、SSG・OPLL・OPL2・OPM・SCC を 1 つずつ鳴らし、鳴らしたまま `A5h` でミュートする。音が約 0.5 秒で止まれば通る。
 `run-pcmtest.ps1` は、本体のキーボードのチャンネルを切った設定ファイルを置いた
 `/rootdir` で `run-sndtest.ps1` を呼ぶ（本体の PPI も同じ書き込みでキークリックを鳴らすため）。
@@ -184,6 +185,8 @@ Y8960_Cartridge の `y8960_fm_sample/` にある `CANCAN.COM`（全音源、約 
 MSX-DOS 用で、C-BIOS では動かない。どちらも起動時に System Controller でカートリッジを探し、`4000h` に `AB` を持つスロットを
 `7FFFh` の読み戻しで見つけ、OPL2 の状態が `06h` かを見る。**MSX-DOS の起動ディスクと実機の BIOS はリポジトリに置かない**ので、
 手元のものを使う。
+**上流へ出す枝 `fix/y8960-v0.9.21` では、turboR 以外の機種で無音になる**（2026-12-20。カードがミュートで始まり、サンプル曲は `A5h` でそれを解かない。
+`implementation-plan.md` §11 の (88)）。
 
 ```sh
 py doc/fork/y8960/tests/dsk-extract.py <MSX-DOS 1 の起動ディスク.dsk> <dir>      # MSXDOS.SYS と COMMAND.COM

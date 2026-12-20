@@ -53,6 +53,8 @@ TUNMD   equ     07ffch          ; tunnel to the OPM, data
         ds      6, 0
 
 init:
+        ld      a, 002h                 ; the card starts muted: A5h bit 1
+        out     (0a5h), a
         ld      hl, msg_head
         call    print
 

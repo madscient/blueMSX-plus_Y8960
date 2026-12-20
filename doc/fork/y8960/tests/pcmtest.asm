@@ -51,6 +51,12 @@ HALFLEN equ     124             ; inner loop: about 1797 T-states a half
 init:
         ld      hl, msg_head
         call    print
+; The card starts muted: a block that plays before A5h is written must not be
+; heard, or there is one burst too many.
+        call    ssgstart
+        call    gap
+        call    ssgstop
+        call    gap
         ld      a, 07fh
         out     (PCMD), a
         ld      a, 00ah                 ; on, but with SEL the PCM is silent

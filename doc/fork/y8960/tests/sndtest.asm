@@ -61,6 +61,8 @@ PAN     equ     099h            ; page of the pan registers, BANK2 at 3Fh
         ds      6, 0
 
 init:
+        ld      a, 002h                 ; the card starts muted: A5h bit 1
+        out     (0a5h), a
         ld      hl, msg_head
         call    print
 

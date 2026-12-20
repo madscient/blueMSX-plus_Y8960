@@ -12,8 +12,8 @@
 **  - A5h bit 0 = 1 is the double buffer: a sample goes out at the next tick
 **    of a clock that ticks every 1368 board clocks from the reset, whatever
 **    is written; bit 0 = 0 puts it out at once
-**  - bit 1 = 0 mutes, the whole card from the first write to A5h on; bit 3
-**    (SEL) gives silence
+**  - bit 1 = 0 mutes the whole card, as after a reset; bit 3 (SEL) gives
+**    silence
 **  - the PCM is (127 - value) * 64 and the 1-bit sound a step of 2^14, in
 **    units where one SSG channel at its maximum in the centre swings 723 * 16
 **  - the 1-bit sound follows AAh bit 7 and the ABh bit set/reset of bit 7,
@@ -709,11 +709,11 @@ int main(void)
 
     /* 12. the mute over the whole card, by the gains the blocks ask for */
     settle();
-    ok = !y8960PcmMutesCard(pcm);
-    check("the card is not muted before A5h is written", ok);
+    ok = y8960PcmMutesCard(pcm);
+    check("the card is muted from the reset on", ok);
     t = timeNow();
     pcmWrite(0, 0x7F, t + 100);
-    ok = !y8960PcmMutesCard(pcm);
+    ok = y8960PcmMutesCard(pcm);
     for (i = 0; i < 64; i++) {
         pcmWrite(1, (UInt8)i, t + 200 + 100 * i);
         ok &= y8960PcmMutesCard(pcm) == !(i & 0x02);
@@ -729,17 +729,21 @@ int main(void)
     for (i = 0; i < Y8960_VOL_COUNT; i++) ok &= y8960MixerGain((Y8960Volume)i) > 0;
     ok &= y8960MixerMixUnitGain() > 0;
     check("the mute takes every block's gain, the PCM's and the 1-bit sound's to 0", ok);
-    pcmWrite(1, 0x00, timeNow() + 100);
-    probeStateClear();
-    y8960PcmSaveState(pcm, timeNow());
+    ok = 1;
+    for (i = 0; i < 2; i++) {
+        pcmWrite(1, (UInt8)(i << 1), timeNow() + 100);
+        probeStateClear();
+        y8960PcmSaveState(pcm, timeNow());
+        y8960PcmWrite(pcm, 1, (UInt8)(i ? 0x00 : 0x02), timeNow());
+        y8960PcmLoadState(pcm, timeNow());
+        ok &= y8960PcmMutesCard(pcm) == !i;
+    }
     y8960PcmReset(pcm, timeNow());
-    ok = !y8960PcmMutesCard(pcm);
-    y8960PcmLoadState(pcm, timeNow());
     ok &= y8960PcmMutesCard(pcm);
+    check("a state keeps the mute, and a reset sets it", ok);
     probeStateClear();
     y8960PcmLoadState(pcm, timeNow());
-    ok &= !y8960PcmMutesCard(pcm);
-    check("a state keeps the mute, a reset or a state without it lifts it", ok);
+    check("a state from before the mute goes on sounding", !y8960PcmMutesCard(pcm));
 
     /* 11. the comparator in every setting of A5h, single buffer, all samples */
     settle();

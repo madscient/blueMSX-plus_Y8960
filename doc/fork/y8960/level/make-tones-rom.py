@@ -110,6 +110,7 @@ def player():
         fixups.append((len(code) - 1, target))
 
     emit(0xF3)                                  # di
+    emit(0x3E, 0x02, 0xD3, 0xA5)                # ld a,2 / out (A5h),a: the card starts muted
     emit(0xDB, 0xA8, 0x47, 0xE6, 0x0C, 0x87, 0x87, 0x4F,
          0x78, 0xE6, 0xCF, 0xB1, 0xD3, 0xA8)    # page 2 takes the slot of page 1
     emit(0x3E, 0x01)                            # ld a,1
