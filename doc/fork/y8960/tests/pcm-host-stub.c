@@ -42,6 +42,26 @@ void   mixerSync(Mixer* mixer) { (void)mixer; }
 UInt32 mixerGetSampleRate(Mixer* mixer) { (void)mixer; return 44100; }
 Mixer* boardGetMixer() { return 0; }
 
+/* The samples the probe has rendered, from which the DAC's place on the
+** mixer's grid is counted. The probe keeps it up to date. */
+UInt64 probeRendered = 0;
+
+Int32 mixerSamplePhase(Mixer* mixer, UInt32 time, int phaseBits)
+{
+    Int64 s = ((Int64)time * 44100 - (Int64)probeRendered * 21477270) * ((Int64)1 << phaseBits);
+    (void)mixer;
+    return (Int32)(s >= 0 ? s / 21477270 : -((-s + 21477269) / 21477270));
+}
+
+void mixerSetStateCallback(Mixer* mixer, Int32 handle, MixerStateCallback callback)
+{
+    (void)mixer; (void)handle; (void)callback;
+}
+
+int  mixerGetBoardFrequency(void) { return 3579545; }
+int  emulatorIsFastForwarding(void) { return 0; }
+void boardEndBoost(void) {}
+
 MixerVoices* mixerAttachVoices(Mixer* mixer, Int32 handle, Int32 count,
                                const char* const* names, float scale)
 {

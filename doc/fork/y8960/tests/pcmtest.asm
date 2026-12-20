@@ -22,6 +22,8 @@ TUNSR   equ     07ff0h          ; tunnel to the SSGS, register
 TUNSD   equ     07ff1h          ; tunnel to the SSGS, value
 VOLSSG  equ     07ff7h          ; the mixer's SSG volume, in the window
 VOLMST  equ     07ffeh          ; the mixer's master volume, in the window
+PCMW    equ     07fe0h          ; PCM sample, in the window
+PCMWC   equ     07fe1h          ; PCM control, in the window
 PCMD    equ     0a4h            ; PCM sample
 PCMC    equ     0a5h            ; PCM control: b0 single buffer, b1 sound on
 PPIC    equ     0aah            ; PPI port C, bit 7 the 1-bit sound
@@ -122,8 +124,26 @@ init:
         ld      a, 080h
         ld      (VOLSSG), a
 
+; --- H. PCM, as B, through the window
+        ld      hl, msg_h
+        call    print
+        ld      a, 003h
+        ld      (PCMWC), a
+        call    winsquare
+        ld      a, 07fh
+        ld      (PCMW), a
+        call    gap
+
         xor     a
         out     (PCMC), a
+
+; --- I. 1-bit sound, its high halves made of pulses of 14 T-states (3.9us),
+;     28 or 42 apart: less than the 11.9us the card keeps a pulse high, so
+;     they run into one
+        ld      hl, msg_i
+        call    print
+        call    pulses
+        call    gap
         ld      hl, msg_done
         call    print
         ret
@@ -157,6 +177,56 @@ sq_wait:
         ld      a, d
         or      e
         jr      nz, sq_loop
+        ei
+        ret
+
+; As square, between 00h and FFh on the window's PCM sample.
+; Destroys AF, B, DE, H
+winsquare:
+        di
+        ld      de, HALVES
+        ld      h, 000h
+ws_loop:
+        ld      a, h
+        ld      (PCMW), a
+        cpl
+        ld      h, a
+        ld      b, HALFLEN
+ws_wait:
+        djnz    ws_wait
+        dec     de
+        ld      a, d
+        or      e
+        jr      nz, ws_loop
+        ei
+        ret
+
+; HALVES half periods: a train of pulses through ABh, then as long a silence.
+; Destroys AF, BC, DE, HL
+pulses:
+        di
+        ld      de, HALVES / 2
+        ld      hl, 00f0eh              ; H sets bit 7, L clears it
+pu_loop:
+        ld      c, PPICTL
+        ld      b, 14                   ; 126 T-states each
+pu_train:
+        out     (c), h
+        out     (c), l
+        out     (c), h
+        out     (c), l
+        out     (c), h
+        out     (c), l
+        out     (c), h
+        out     (c), l
+        djnz    pu_train
+        ld      b, HALFLEN
+pu_wait:
+        djnz    pu_wait
+        dec     de
+        ld      a, d
+        or      e
+        jr      nz, pu_loop
         ei
         ret
 
@@ -215,5 +285,9 @@ msg_f:
         db      "F PCM MASTER 40H: B -6DB", 13, 10, 0
 msg_g:
         db      "G PCM SSG VOLUME 40H: AS B", 13, 10, 0
+msg_h:
+        db      "H PCM 7FE0H: AS B", 13, 10, 0
+msg_i:
+        db      "I 1-BIT SHORT PULSES: AS D", 13, 10, 0
 msg_done:
         db      "DONE", 13, 10, 0

@@ -3,7 +3,7 @@ param(
     [Parameter(Mandatory = $true)][string]$Rom,     # built by make-pcmtest.py
     [Parameter(Mandatory = $true)][string]$Wav,     # where the recording goes
     [string]$Root = (Join-Path ([IO.Path]::GetTempPath()) "bluemsx-pcmtest"),
-    [int]$Seconds = 20                              # boot plus the 7 steps
+    [int]$Seconds = 23                              # boot plus the 9 steps
 )
 
 # Runs pcmtest.rom through run-sndtest.ps1, in a settings directory of its own

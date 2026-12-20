@@ -954,7 +954,8 @@ t23_print:
 ; --- 24. enabler 2 reads back
 ;
 ; BANK1 holds ROM bank 1, whose byte at 7FFFh is 0, so the ROM cannot pass for
-; either value. FFh comes back as the four bits the cartridge keeps.
+; either value. FFh comes back as the five bits the cartridge keeps, bit 4
+; since the hardware's v0.9.20.
 t24:
         ld      a, 0ffh
         ld      (ENA2), a
@@ -967,7 +968,7 @@ t24:
         xor     a
         ld      (ENA2), a
         ld      a, c
-        cp      087h
+        cp      097h
         jr      nz, t24_fail
         ld      a, b
         cp      005h

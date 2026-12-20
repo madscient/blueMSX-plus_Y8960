@@ -28,6 +28,8 @@ STEPS = [
     ("E", "1-bit sound, AAh"),
     ("F", "PCM, master 40h"),
     ("G", "PCM, the SSG's volume 40h"),
+    ("H", "PCM, through 7FE0h"),
+    ("I", "1-bit sound, short pulses"),
 ]
 
 PCM_DB = 20 * math.log10(16320 / 11568)
@@ -127,6 +129,8 @@ def main():
     check("E: AAh as loud as ABh", abs(level["E"] - level["D"]) < 0.2)
     check("F: the master at 40h halves the PCM", abs(level["F"] - level["B"] + 6.02) < 0.2)
     check("G: the SSG's volume leaves the PCM alone", abs(level["G"] - level["B"]) < 0.2)
+    check("H: 7FE0h as loud as A4h", abs(level["H"] - level["B"]) < 0.2)
+    check("I: short pulses run into one, as loud as D", abs(level["I"] - level["D"]) < 0.2)
 
     print("PASS" if not fails else "FAILED")
     return 1 if fails else 0

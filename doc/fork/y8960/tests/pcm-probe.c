@@ -6,7 +6,7 @@
 ** at 44100Hz is about 487 board clocks, a PCM clock period 1364. Every channel
 ** is synced one sample at a time, as the mixer would do in small steps.
 **
-** What it checks comes from the cartridge's RTL (v0.9.19: tr_pcm.v,
+** What it checks comes from the cartridge's RTL (v0.9.21: tr_pcm.v,
 ** ppi_1bit_sound.v, mixier.v):
 **  - A5h bit 0 = 0 is the double buffer: a sample goes out at the next tick
 **    of a clock that ticks every 1364 board clocks from the reset, whatever
@@ -17,6 +17,10 @@
 **  - the 1-bit sound follows AAh bit 7 and the ABh bit set/reset of bit 7,
 **    and a mode set clears it
 **  - only the master applies to the two
+**  - read, A4h gives the count of the ticks and A5h the comparator over the
+**    control; both are set against a model of tr_pcm.v, clock by clock
+**  - a high pulse of the 1-bit sound lasts at least 512 clocks of 42.95MHz,
+**    set against a model of ppi_1bit_sound.v by the area under the sound
 ** The timing checks compare a PCM step with a 1-bit sound step written at the
 ** same board time, which goes through the same step source, so whatever delay
 ** the BlipBuffer's kernel adds cancels out.
@@ -27,7 +31,9 @@
 **   cl /nologo /W3 /O2 /D_CRT_SECURE_NO_WARNINGS ^
 **      /I%SRC%\SoundChips /I%SRC%\Memory /I%SRC%\Common /I%SRC%\Utils ^
 **      /I%SRC%\Debugger /I%SRC%\Language /I%SRC%\Board /I%SRC%\Media ^
+**      /I%SRC%\Emulator /I%SRC%\VideoChips /I%SRC%\VideoRender ^
 **      pcm-probe.c pcm-host-stub.c %SRC%\SoundChips\Y8960Pcm.c ^
+**      %SRC%\SoundChips\DAC.c %SRC%\SoundChips\TimeStretch.c ^
 **      %SRC%\SoundChips\Y8960Ssgs.c %SRC%\SoundChips\BlipBuffer.cpp ^
 **      %SRC%\Memory\romMapperY8960Mixer.c
 **   pcm-probe.exe
@@ -49,6 +55,7 @@ extern MixerUpdateCallback probeSync[];
 extern void*               probeRef[];
 extern int                 probeChannels;
 extern UInt32*             boardSysTime;
+extern UInt64              probeRendered;
 void probeStateClear(void);
 
 #define RATE    44100
@@ -105,6 +112,7 @@ static void renderOne(void)
     }
     if (recLen < MAXREC) recLen++;
     now++;
+    probeRendered = now;
 }
 
 /* Render until the next output sample would start after board time t. */
@@ -235,6 +243,196 @@ static void levels(double* dbPcm, double* dbKc)
     k = fundamental(recKc,  from, n, TONE_HZ);
     *dbPcm = 20 * log10(p / s);
     *dbKc  = 20 * log10(k / s);
+}
+
+/* tr_pcm.v as it stands in v0.9.21, one call for one enabled clock. The names
+** are the RTL's. Every register is worked out from the values before the
+** clock, as its nonblocking assignments are. */
+typedef struct {
+    UInt32 counterLow;
+    UInt8  counter, da0, da1, adda, muteOff, filt, sel, smpl, sampleHold, waveOut;
+} RtlPcm;
+
+static void rtlPcmReset(RtlPcm* r)
+{
+    memset(r, 0, sizeof(*r));
+    r->da0 = r->da1 = 127;
+}
+
+static void rtlPcmClock(RtlPcm* r, int write, int address, UInt8 wdata)
+{
+    RtlPcm n = *r;
+    int    d0  = !(((r->counterLow >> 10) ^ (r->counterLow >> 8)) & 1);
+    int    end = r->counterLow == 67;
+    UInt8  active    = r->adda ? r->da0 : r->da1;
+    UInt8  filterOut = r->sel ? 127 : r->waveOut;   /* sound_in is 0 */
+
+    n.counterLow = end ? 0 : (((r->counterLow << 1) | d0) & 0x7ff);
+    if (end) {
+        n.counter = (r->counter + 1) & 3;
+        n.da1     = r->da0;
+    }
+    if (!r->smpl) n.sampleHold = r->filt ? r->waveOut : filterOut;
+    n.waveOut = (UInt8)(127 - active);
+    if (write && !address) n.da0 = wdata;
+    if (write && address) {
+        n.smpl    = (wdata >> 4) & 1;
+        n.sel     = (wdata >> 3) & 1;
+        n.filt    = (wdata >> 2) & 1;
+        n.muteOff = (wdata >> 1) & 1;
+        n.adda    = wdata & 1;
+    }
+    *r = n;
+}
+
+static UInt8 rtlPcmRead(const RtlPcm* r, int address)
+{
+    UInt8 active = r->adda ? r->da0 : r->da1;
+    if (!address) return r->counter;
+    return (UInt8)(((active > r->sampleHold ? 0 : 1) << 7) | (r->smpl << 4) | (r->sel << 3) |
+                   (r->filt << 2) | (r->muteOff << 1) | r->adda);
+}
+
+/* Random writes and reads of both registers, against the model. Nothing falls
+** within 8 clocks of a tick or 60 of the access before it, which is closer
+** than two accesses of an MSX come: the RTL takes a clock or two to settle. */
+static void readsAgainstRtl(void)
+{
+    RtlPcm rtl;
+    UInt32 base = timeNow(), clock = 0;
+    int    i, badCount = 0, badControl = 0, badPeek = 0, ones = 0, zeros = 0, held = 0, counts[4] = { 0 };
+
+    *boardSysTime = base;
+    y8960PcmReset(pcm, base);
+    rtlPcmReset(&rtl);
+    srand(3);
+    for (i = 0; i < 40000; i++) {
+        UInt32 at = clock + 60 + (UInt32)(rand() % (i & 64 ? 4000 : 300));
+        int    port = rand() & 1;
+        UInt32 t;
+
+        if (at % PERIOD < 8)           at += 8;
+        if (at % PERIOD > PERIOD - 8)  at += 16;
+        while (clock < at) { rtlPcmClock(&rtl, 0, 0, 0); clock++; }
+        while (y8960PcmPendingTick(pcm, &t) && (Int32)(t - (base + at)) <= 0) y8960PcmTick(pcm, t);
+        *boardSysTime = base + at;
+
+        if (rand() % 3 == 0) {
+            UInt8 v = (UInt8)rand();
+            y8960PcmWrite(pcm, port, v, base + at);
+            rtlPcmClock(&rtl, 1, port, v);
+            clock++;
+        }
+        else {
+            UInt8 want = rtlPcmRead(&rtl, port);
+            UInt8 peek = y8960PcmPeekPort(pcm, port, base + at);
+            UInt8 got  = y8960PcmRead(pcm, port, base + at);
+            if (got != peek) badPeek++;
+            if (port) {
+                badControl += got != want;
+                if (want & 0x80) ones++; else zeros++;
+                if (want & 0x10) held++;
+            }
+            else {
+                badCount += got != want;
+                counts[want]++;
+            }
+        }
+    }
+    printf("  reads against the RTL: comparator 1 %d times, 0 %d times, %d of them held; counts %d %d %d %d\n",
+           ones, zeros, held, counts[0], counts[1], counts[2], counts[3]);
+    check("A4h read gives the RTL's count of the ticks", badCount == 0);
+    check("A5h read gives the RTL's comparator and control", badControl == 0);
+    check("a peek gives what the read then gives", badPeek == 0);
+}
+
+/* ppi_1bit_sound.v as it stands in v0.9.21, one call for one 42.95MHz clock. */
+typedef struct { int sound, soundD, highCount; } Rtl1bit;
+
+static int rtl1bitClock(Rtl1bit* r, int set, int clear)
+{
+    Rtl1bit n = *r;
+    n.soundD = r->sound;
+    if (r->sound && !r->soundD)  n.highCount = 511;
+    else if (r->highCount != 0)  n.highCount = r->highCount - 1;
+    if (set)   n.sound = 1;
+    if (clear) n.sound = 0;
+    *r = n;
+    return r->sound || r->highCount != 0;
+}
+
+/* Toggles the 1-bit sound at the board times in `at`, starting with a rise,
+** and returns how many board clocks the sound was high: by its area, in
+** units of a long pulse's, and by the model. The centre of the area is set
+** against the model's too, in board clocks. */
+static double kcUnit = 1;
+static void pulseTrain(const UInt32* at, int n, double* got, double* want, double* shift)
+{
+    UInt32  start;
+    UInt32  c, end = at[n - 1] + 600;
+    Rtl1bit rtl = { 0, 0, 0 };
+    double  area = 0, moment = 0, wantMoment = 0;
+    int     i, next = 0, high = 0, first, last;
+
+    settle();
+    start = timeNow() + 15000;
+    startRecording();
+    for (i = 0; i < n; i++) kcWrite(1, (UInt8)((i & 1) ? 0x0E : 0x0F), start + at[i]);
+    render(40);
+
+    for (c = 0; c < 2 * end; c++) {
+        int hit = next < n && c == 2 * at[next];
+        if (rtl1bitClock(&rtl, hit && !(next & 1), hit && (next & 1))) { high++; wantMoment += c / 2.0; }
+        if (hit) next++;
+    }
+    *want = high / 2.0;
+
+    /* Only as far as the step's kernel reaches: the BlipBuffer's leak leaves a
+    ** tail, small but far from the pulse, that would move the centre. */
+    first = (int)((UInt64)(start - boundary(now - recLen)) * RATE / FREQ) - 10;
+    last  = first + 10 + (int)((UInt64)end * RATE / FREQ) + 18;
+    for (i = first; i < last && i < recLen; i++) {
+        area   += recKc[i];
+        moment += recKc[i] * ((double)boundary(now - recLen + i) - start);
+    }
+    *got   = area / kcUnit;
+    *shift = moment / area - wantMoment / high;
+}
+
+static void pulseWidths(void)
+{
+    static const UInt32 widths[] = { 12, 43, 72, 168, 255, 256, 257, 400, 1364 };
+    UInt32 at[40];
+    double got, want, shift, shift0;
+    int    i, k, okShort = 1, okLong = 1, okTrain = 1, okPlace = 1;
+
+    /* The unit: a pulse far longer than the hold. */
+    at[0] = 0; at[1] = 2000;
+    pulseTrain(at, 2, &got, &want, &shift0);
+    kcUnit = got / 2000;
+
+    for (i = 0; i < (int)(sizeof(widths) / sizeof(widths[0])); i++) {
+        at[1] = widths[i];
+        pulseTrain(at, 2, &got, &want, &shift);
+        printf("  1-bit pulse of %4u clocks: sounds %6.1f, the RTL %6.1f; off by %+.0f\n",
+               widths[i], got, want, shift - shift0);
+        if (fabs(got - want) > 0.03 * want) { if (widths[i] < 256) okShort = 0; else okLong = 0; }
+        if (fabs(shift - shift0) > 40) okPlace = 0;
+    }
+    check("a short 1-bit pulse is kept high for 512 clocks of 42.95MHz", okShort);
+    check("a longer 1-bit pulse keeps its width", okLong);
+    check("a 1-bit pulse sounds where it was written", okPlace);
+
+    srand(5);
+    for (k = 0; k < 200; k++) {
+        int n = 2 * (1 + rand() % 16);
+        UInt32 t = 0;
+        for (i = 0; i < n; i++) { at[i] = t; t += 12 + (UInt32)(rand() % (k & 1 ? 700 : 150)); }
+        pulseTrain(at, n, &got, &want, &shift);
+        if (fabs(got - want) > 0.03 * want + 4) okTrain = 0;
+        if (k < 2) printf("  %d random toggles: high for %.0f clocks, the RTL %.0f\n", n, got, want);
+    }
+    check("pulses that run into each other's hold sound as the RTL's", okTrain);
 }
 
 int main(void)
@@ -422,16 +620,46 @@ int main(void)
     check("the SSG's volume does not apply to them",
           fabs(h3 - db1 - 6.02) < 0.1 && fabs(c1 - db2 - 6.02) < 0.1);
 
-    /* 9. a state saved with a sample waiting in the double buffer */
+    /* 9. the registers read back, and the 1-bit sound's shortest pulse */
+    readsAgainstRtl();
+    settle();
+    ok = 1;
+    for (i = 0; i < 9; i++) {
+        tick = pcmReset + (UInt32)(((timeNow() - pcmReset) / PERIOD + 2 + i) * PERIOD);
+        ok &= y8960PcmPeekPort(pcm, 0, tick - 1) == (((tick - pcmReset) / PERIOD - 1) & 3);
+        ok &= y8960PcmPeekPort(pcm, 0, tick)     == (((tick - pcmReset) / PERIOD) & 3);
+    }
+    check("the count steps on the tick, every 1364 clocks from the reset", ok);
+
+    /* A read that passes a tick whose timer has not run yet. The mapper then
+    ** asks what to wait for, and drops the timer when there is nothing. */
+    settle();
+    pcmWrite(1, 0x02, timeNow());
+    tick = nextTick(timeNow() + 15000);
+    startRecording();
+    pcmWrite(0, 0x00, tick - 300);
+    *boardSysTime = tick + 20;
+    y8960PcmRead(pcm, 0, tick + 20);
+    ok = !y8960PcmPendingTick(pcm, &t);
+    ok &= y8960PcmPeekPort(pcm, 0, tick + 20) == (((tick - pcmReset) / PERIOD) & 3);
+    render(60);
+    check("a read just past a tick lets the waiting sample out",
+          ok && stepAt(recPcm, recLen - 40) > 1000);
+
+    pulseWidths();
+
+    /* 10. a state saved with a sample waiting in the double buffer */
     settle();
     pcmWrite(1, 0x02, timeNow());
     tick = nextTick(timeNow() + 5000);
+    while ((((tick - pcmReset) / PERIOD) & 3) != 3) tick += PERIOD;
     pcmWrite(0, 0x00, tick - 500);
     kcWrite(0, 0x80, tick - 400);
     runTo(tick - 300);
     probeStateClear();
     y8960PcmSaveState(pcm, tick - 300);
     y8960KeyclickSaveState(kc);
+    h1 = y8960PcmPeekPort(pcm, 0, tick - 300);
     /* Scramble everything, then load at the same board time. */
     y8960PcmReset(pcm, tick - 300);
     pcmReset = tick - 300;
@@ -442,6 +670,9 @@ int main(void)
     ok = y8960PcmPeek(pcm, 0) == 0x00 && y8960PcmPeek(pcm, 1) == 0x7F && y8960PcmPeek(pcm, 2) == 0x02;
     ok &= y8960PcmPendingTick(pcm, &t) && t == tick;
     check("a saved state keeps the waiting sample and the tick it waits for", ok);
+    check("a saved state keeps the count of the ticks",
+          h1 == 2 && y8960PcmPeekPort(pcm, 0, tick - 300) == 2 &&
+          y8960PcmPeekPort(pcm, 0, tick) == 3);
     check("a saved state keeps the 1-bit sound", y8960KeyclickIsOn(kc) == 1);
     probeStateClear();
     y8960PcmLoadState(pcm, timeNow());
@@ -449,6 +680,25 @@ int main(void)
     ok = y8960PcmPeek(pcm, 0) == 0x7F && y8960PcmPeek(pcm, 1) == 0x7F && y8960PcmPeek(pcm, 2) == 0x00;
     check("a state from before the PCM loads it as reset, the 1-bit sound off",
           ok && y8960KeyclickIsOn(kc) == 0);
+
+    /* The comparator's held sample: 20h leaves 5Fh in it. 60h is above that
+    ** and reads 0; 5Fh is not and reads 1, where it would read 0 unheld. */
+    settle();
+    t = timeNow();
+    pcmWrite(1, 0x03, t + 100);
+    pcmWrite(0, 0x20, t + 200);
+    pcmWrite(1, 0x13, t + 300);
+    pcmWrite(0, 0x60, t + 400);
+    ok = y8960PcmPeekPort(pcm, 1, t + 500) == 0x13;
+    probeStateClear();
+    runTo(t + 500);
+    y8960PcmSaveState(pcm, t + 500);
+    y8960PcmReset(pcm, t + 500);
+    y8960PcmLoadState(pcm, t + 500);
+    ok &= y8960PcmPeekPort(pcm, 1, t + 500) == 0x13;
+    y8960PcmWrite(pcm, 0, 0x5F, t + 600);
+    ok &= y8960PcmPeekPort(pcm, 1, t + 700) == 0x93;
+    check("a saved state keeps the comparator's held sample", ok);
 
     printf("%s\n", fails ? "FAILED" : "PASS");
     return fails ? 1 : 0;
