@@ -15,10 +15,12 @@
 ;                A4h-A5h or the window wrote them. A4h and A5h do not answer,
 ;                and 7FE2h and 7FE3h are not the PCM
 ;   4 PCM COUNT  the changes of 7FE0h over six frames, printed. 21.47727MHz
-;                over 1368 comes to 1572 (0624h) at 60Hz; 1364, which the RTL
-;                of v0.9.21 has, to 1576. 0622h-0626h passes
-;   5 PCM INPUT  halving finds the input at 7Fh, silence, with SEL, with SEL and
-;                bit 2, and with neither
+;                over 1368 comes to 1572 (0624h) at 60Hz; over 1364 it would
+;                come to 1576. 0622h-0626h passes
+;   5 PCM INPUT  halving finds the input at 7Fh, silence, with SEL and with SEL
+;                and bit 2. With neither the comparator is against the sample
+;                itself, which finds FFh, and with SEL and hold set at once,
+;                against the sample that was out, 34h
 ;   6 RAM BANK   over a RAM bank in RAM mode 7FE0h-7FE1h are RAM, and what is
 ;                written there does not reach the PCM; over a ROM bank, and its
 ;                mirror from #32 up, they are the PCM; over the SCC (#63) a
@@ -32,9 +34,7 @@
 ;                it waits for and writes A4h in between, with SEL on: the same
 ;                numbers, where the writes have to leave the count alone
 ;
-; Steps 3 to 8 take the PCM as the turboR's own, which the RTL of v0.9.21 is not
-; yet: A5h bit 0 clear puts a sample out at once, and the comparator is against
-; silence in every setting.
+; Steps 3 to 8 are what the RTL has from v0.9.23 on.
 ;
 ; An NG prints the step that failed first and the value it read.
 ; Interrupts are off throughout: CHPUT may turn them back on, so every test
@@ -184,7 +184,8 @@ init:
         call    report
 
 ; --- 3. the PCM's registers read back
-; The comparator reads 1 up to 7Fh and 0 from 80h.
+; With SEL the comparator reads 1 up to 7Fh and 0 from 80h. Without it reads 1,
+; until the hold keeps the sample that was out.
         di
         ld      bc, 0
         ld      a, 002h
@@ -197,23 +198,31 @@ init:
         ld      a, 080h
         ld      (PCMW), a
         ld      a, (PCMWC)
-        ld      de, 00202h
+        ld      de, 00282h
+        call    expect
+        ld      a, 00ah                 ; SEL
+        ld      (PCMWC), a
+        ld      a, (PCMWC)
+        ld      de, 00b0ah
+        call    expect
+        ld      a, 07fh
+        ld      (PCMW), a
+        ld      a, (PCMWC)
+        ld      de, 00c8ah
         call    expect
         xor     a                       ; through the ports
-        out     (PCMC), a
-        ld      a, 07fh
-        out     (PCMD), a
-        ld      a, (PCMWC)
-        ld      de, 00380h
-        call    expect
-        ld      a, 010h                 ; hold
         out     (PCMC), a
         ld      a, 040h
         out     (PCMD), a
         ld      a, (PCMWC)
+        ld      de, 00380h
+        call    expect
+        ld      a, 010h                 ; hold, at 40h
+        out     (PCMC), a
+        ld      a, (PCMWC)
         ld      de, 00490h
         call    expect
-        ld      a, 0bfh
+        ld      a, 041h
         out     (PCMD), a
         ld      a, (PCMWC)
         ld      de, 00510h
@@ -308,7 +317,13 @@ t4_print:
         call    expect
         xor     a                       ; neither
         call    halve
-        ld      de, 0037fh
+        ld      de, 003ffh
+        call    expect
+        ld      a, 034h                 ; SEL and hold at once
+        ld      (PCMW), a
+        ld      a, 018h
+        call    halve
+        ld      de, 00434h
         call    expect
         call    pcmoff
         ld      hl, msg_t5
