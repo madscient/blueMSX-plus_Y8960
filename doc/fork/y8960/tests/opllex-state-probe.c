@@ -16,7 +16,7 @@
 **   cl /nologo /W3 /O2 /TC /D_CRT_SECURE_NO_WARNINGS /I%SRC%\SoundChips /I%SRC%\Common ^
 **      /I%SRC%\Utils /I%SRC%\Debugger /I%SRC%\Language /I%SRC%\Memory /I%SRC%\Board ^
 **      /I%SRC%\Emulator /I%SRC%\Media /I%SRC%\VideoChips ^
-**      opllex-state-probe.c %SRC%\SoundChips\Y8960OpllCore.c
+**      opllex-state-probe.c %SRC%\SoundChips\Y8960OpllCore.c %SRC%\SoundChips\Emu2413\emu2413.c
 **   opllex-state-probe.exe
 **
 ** A tree whose block takes its presets from outside also needs
