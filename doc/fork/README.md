@@ -35,7 +35,7 @@ blueMSX+ 自身が [blueMSX](https://msxblue.com/bluemsx/) の非公式フォー
 | このフォーク | `origin` = madscient/blueMSX-plus_Y8960 |
 | 直接の上流 | Hesoten/blueMSX-plus（remote 名 `upstream`） |
 | そのまた上流 | blueMSX 本家 |
-| 作業ブランチ | `feature/y8960`（分岐点は上流 `main` の `5afffd55`。上流 `develop` の `81eee793` までマージ済み） |
+| 作業ブランチ | `feature/y8960`（分岐点は上流 `main` の `5afffd55`。上流 `develop` の `21481c44` までマージ済み） |
 | ライセンス | **GPLv2**（blueMSX+ と同じ。ルートの `README.md` §License） |
 
 **Y8960 の PR（#152）が上流に取り込まれたら、このフォークは役目を終える。** ユーザーの言葉は「PRが取られたらフォークは用済み」
@@ -112,6 +112,7 @@ Makoto の 1 本に重なっていたのを、取り込んだ後に偶然見つ�
 | 2026-11-23 | `develop` `d4d51b4a`（204 コミット。#152 の後の Y8960 の作り直し（SCC と OPM を共有のコアに、ボイスの表、2 枚目を断る）、音源ごと・ボイスごとの音量・ミュート・ソロ・メーター（c7579804）、#190、v3.2.0-alpha ほか） | `691069c2` | 34 ファイル（Y8960 のほぼ全部、`AudioMixer.c/h`、言語 5 本、ビルド定義 3 本ほか）。**コードは上流の側を採り**（ユーザー判断: フォークのミキサーは上流のミキサーに乗り換える、個別の RomType は外す）、フォークだけのファイル 4 本（`Y8960OpmCore.c/h`、`Win32MixerDevices.c/h`）を消した。コードの差は帰属表示の 8 本だけ（**確認済み**: `git diff --cached --name-status upstream/develop -- blueMSX scripts`） | ビルド 0 エラー / 5 警告（Release / x64、`msvc2022`、CI と同じ 5 ターゲット）。カード全体（207）で `v099test` 1-7、`banktest` の 1-7・10・13-24、`adpcmtest` 1-2 が OK、`sndtest` が PASS、`run-keytest` 12 項目が OK（**確認済み**、`/hidden` で画面と録音）。コア単体の試験 6 本（`opl2ex`・`opllex-bank`・`ssgs`・`msx-timer`・`opllex-state`・`opllex-voices`）が通る。`opl2ex` の BD の CON = 1 の 1 項目だけが落ちる（#191 が未マージのため）。3 本は上流の `mixerAttachVoices` の代役が要り、足した（`f81f5a4b`）。`check-irq-lines.py` は上流の表の形（`BOARD_INT_EACH`）を読めず、直して終了コード 0。直した道具は、表から 1 行消した版と、上流に無いファイルで V9990 の線を立てた版の両方を捕まえた（終了コード 1）。**個別の RomType を使う試験の構成 4 本は使えない**。録音の前後の一致は見ていない（コードが上流そのものに変わったため）。`y8960/implementation-plan.md` §11 の (78) |
 | 2026-11-23 | `develop` `06e06689`（3 コミット。#191） | `164d2b76` | 無し | `opl2ex-probe` が 65 項目すべて通る。取り込む前の版では BD の CON = 1 の 1 項目だけが落ちた（**確認済み**: 前後の版で組んで走らせた）。コードの差は帰属表示の 8 本だけのまま（**確認済み**: `git diff --name-status upstream/develop -- blueMSX scripts`）。`check-irq-lines.py` は終了コード 0。本体は手元で組んでいない（コードは上流の `06e06689` と同じで、上流の CI が組んで success）。エミュレータの中の試験は回していない。`y8960/implementation-plan.md` §11 の (79) |
 | 2026-12-20 | `develop` `51fe0e2e`（308 コミット。#212、Y8960 の PCM と 1 ビット音の `DAC.c` への統一、Audio Viewer、ほか） | `56d0ed0a` | 無し | コア単体の試験 7 本が通る（3 本は上流の `mixerSetStateCallback` と `boardEndBoost` の代役を足した）。コードの差は帰属表示の 8 本だけのまま。`check-irq-lines.py` は終了コード 0。本体はこの枝では組んでいない。エミュレータの中の回帰は、同じ `51fe0e2e` に 3 コミットを載せた `fix/y8960-v0.9.21` で回して通った。`y8960/implementation-plan.md` §11 の (84) |
+| 2026-12-26 | `develop` `21481c44`（117 コミット。#264、v3.2.0、マニュアル、配布 zip のライセンス文、ゲームのカートリッジの音声をファイルから読む形、ほか） | `11435652` | `README.md` と `README.ja.md`（上流の文に、フォークの案内だけを差し込んだ） | ビルド 0 エラー / 5 警告（すべて上流のファイル。Release / x64、`msvc2022`）。単体試験 8 本が通る。`check-irq-lines.py` は終了コード 0。カード一式（207）で `banktest` の 1-7・10・13-24、`v099test` 1-7、`v0920test` 1-8、`adpcmtest` 1-2 が OK、`sndtest` と `pcmtest`（14 区間）が PASS、`run-keytest` は全項目 OK（**確認済み**、`/hidden` で画面と録音）。続けて帰属表示の 8 本を外し（`10d3218f`）、`blueMSX`・`scripts`・`licenses`・`manual` に上流との差は無くなった（**確認済み**: `git diff --name-status upstream/develop`）。`y8960/implementation-plan.md` §11 の (93) |
 
 **フォーク固有の番号は、上流が番号を伸ばす向きと反対の端に置く。** 上流は新しい項目に、最後の番号の次を順に振る。
 RomType は 2026-10-16 に 200 番台へ移してから重なっていない。カートリッジのメニュー ID は 41123 → 41125 と 2 回重なり、
