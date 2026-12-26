@@ -90,6 +90,7 @@ void langInitFinnish(LanguageStrings* ls)
     ls->errorCartV9968WithV9990 = "V9968-moduulia ei voi asettaa yhtä aikaa GFX9000- tai Video9000-moduulin kanssa, koska molemmat ottavat näytön hallintaansa. Poista ensin toinen moduuli.";
     ls->errorCartTwice          = "%s-moduulia ei voi asettaa molempiin paikkoihin yhtä aikaa, koska molemmat käyttäisivät samoja I/O-portteja. Poista ensin toinen moduuli.";
     ls->errorCartTwiceEthernet  = "%s-moduulia ei voi asettaa molempiin paikkoihin yhtä aikaa, koska molemmat käyttäisivät samaa verkkokorttia. Poista ensin toinen moduuli.";
+    ls->errorCartTwiceSaveFile  = "%s-moduulia ei voi asettaa molempiin paikkoihin yhtä aikaa, koska molemmat käyttäisivät samaa tallennustiedostoa. Poista ensin toinen moduuli.";
     ls->errorCartBuiltIn        = "Tässä koneessa on sisäänrakennettu %s, joten sitä ei voi asettaa moduulina.";
     ls->errorCartBuiltInRemoved = "Tässä koneessa on sisäänrakennettu %s, joten moduuli poistettiin.";
     ls->errorDirDiskTooLarge    = "%d tiedosto(a) ei mahtunut levylle, ja ne jätettiin pois.";
@@ -106,10 +107,11 @@ void langInitFinnish(LanguageStrings* ls)
     ls->errorDirWriteHost       = "MSX:n tekemiä muutoksia ei voitu kirjoittaa tähän hakemistoon:\n%s\n\nHakemisto voi olla vain luku -tilassa tai levy täynnä.\n\nHylätäänkö muutokset?";
     ls->infoDirWriteState       = "MSX toimii tallennetusta tilasta. Tämän hakemiston muutoksia ei kirjoiteta takaisin ennen kuin MSX on sammutettu ja käynnistetty uudelleen.";
     ls->infoDirMemory           = "Hakemiston muutosten säilyttämiseen tarvittava muisti ylittää nyt %d Mt.";
-    ls->errorNoHelp             = "blueMSX+:n ohjetiedostoa ei löytynyt.";
+    ls->errorNoHelp             = "blueMSX+:n käyttöohjetta ei voitu avata.";
     ls->errorStartEmu           = "MSX emulaattorin käynnistys epäonnistui.";
     ls->errorStartEmuNoMachine           = "Emulaatiolle ei ole asetettu MSX-konetta. Valitse yksi kohdasta Asetukset -> Emulaatio -> MSX malli.";
     ls->errorStartEmuMachinesDirMissing  = "Machines-kansiota ei löytynyt.";
+    ls->errorStartEmuUseOwnMachinesDir   = "Haluatko käyttää jatkossa seuraavaa Machines-kansiota?";
     ls->errorStartEmuMachineNotFound     = "Valittua koneen kokoonpanoa '%s' ei löytynyt.";
     ls->errorStartEmuConfigInvalid       = "Koneen kokoonpanon '%s' config.ini-tiedostoa ei voitu lukea. Tiedosto voi olla vioittunut tai peräisin epäyhteensopivasta versiosta.";
     ls->errorMissingFiles       = "Seuraavia tiedostoja ei voitu ladata:";
@@ -121,6 +123,8 @@ void langInitFinnish(LanguageStrings* ls)
     ls->errorFlashNotKept       = "Ohjelma käynnistyy silti, mutta tallennukset eivät säily.";
     ls->errorFlashFixFile       = "Korjaa tilanne poistamalla tai siirtämällä alla oleva tiedosto ja käynnistämällä uudelleen.";
     ls->errorFlashFixInUse      = "Korjaa tilanne sulkemalla alla olevaa tiedostoa käyttävä ohjelma ja käynnistämällä uudelleen.";
+    ls->errorFlashUnwritable    = "Ohjelman %s tallennettuja tietoja ei voitu kirjoittaa.";
+    ls->errorFlashFixWritable   = "Korjaa tilanne varmistamalla, että alla olevaan tiedostoon voi kirjoittaa, ja käynnistämällä uudelleen.";
     ls->errorPortableReadonly   = "Kannettava laite tukee vain lukemista.";
     ls->errorMidiOpenFailed     = "MIDI-laitteen '%s' avaus epäonnistui. Toinen sovellus voi käyttää sitä.";
     ls->infoTitle               = "blueMSX+-tiedot";
@@ -277,7 +281,7 @@ void langInitFinnish(LanguageStrings* ls)
     ls->menuEthInterface        = "Verkkokortti"; 
     ls->menuEthAcceptOthers     = "Hyväksy yhteydet muista laitteista";
 
-    ls->menuHelpHelp            = "Ohjeen aiheet";
+    ls->menuHelpHelp            = "Online-käyttöopas";
     ls->menuHelpAbout           = "Tietoja blueMSX+:stä";
 
     ls->menuFileCart            = "Moduliportti";
@@ -481,8 +485,7 @@ void langInitFinnish(LanguageStrings* ls)
                                   "=====\r\n\r\n"
                                   "Tämä ohjelmisto toimitetaan sellaisenaan ilman minkäänlaista takuuta. "
                                   "Kehittäjät eivät ota mitään vastuuta ohjelman kaytössä tai käytöstä "
-                                  "aiheutuneista mahdollisista ongelmista tai vahingoista.\r\n\r\n"
-                                  "Lisätietoja löydät osoitteesta www.bluemsx.com.";
+                                  "aiheutuneista mahdollisista ongelmista tai vahingoista.";
 
     ls->dlgSavePreview          = "Näytä esikatselu";
     ls->dlgSaveDate             = "Tallennettu:";

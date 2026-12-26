@@ -88,6 +88,7 @@ void langInitCatalan(LanguageStrings* ls)
     ls->errorCartV9968WithV9990 = "El cartutx V9968 no es pot inserir alhora que un GFX9000 o un Video9000, ja que tots dos prenen el control de la pantalla. Traieu primer l'altre cartutx.";
     ls->errorCartTwice          = "El cartutx %s no es pot inserir a les dues ranures alhora, ja que tots dos farien servir els mateixos ports d'E/S. Traieu primer l'altre cartutx.";
     ls->errorCartTwiceEthernet  = "El cartutx %s no es pot inserir a les dues ranures alhora, ja que tots dos farien servir la mateixa interfície Ethernet. Traieu primer l'altre cartutx.";
+    ls->errorCartTwiceSaveFile  = "El cartutx %s no es pot inserir a les dues ranures alhora, ja que tots dos farien servir el mateix fitxer de dades desades. Traieu primer l'altre cartutx.";
     ls->errorCartBuiltIn        = "Aquesta màquina té %s integrat; no es pot inserir com a cartutx.";
     ls->errorCartBuiltInRemoved = "Aquesta màquina té %s integrat; s'ha tret el cartutx.";
     ls->errorDirDiskTooLarge    = "%d fitxer(s) no han cabut al disc i s'han omès.";
@@ -104,10 +105,11 @@ void langInitCatalan(LanguageStrings* ls)
     ls->errorDirWriteHost       = "Els canvis fets per l'MSX no s'han pogut escriure en aquest directori:\n%s\n\nPot ser que el directori sigui només de lectura o que el disc sigui ple.\n\nVoleu descartar els canvis?";
     ls->infoDirWriteState       = "L'MSX funciona a partir d'un estat desat. Els canvis d'aquest directori no s'hi escriuran fins que l'MSX s'hagi apagat i tornat a engegar.";
     ls->infoDirMemory           = "La memòria necessària per conservar els canvis al directori ja supera els %d MB.";
-    ls->errorNoHelp             = "No s'ha pogut trobar el fitxer d'ajuda de blueMSX+.";
+    ls->errorNoHelp             = "No s'ha pogut obrir el manual de blueMSX+.";
     ls->errorStartEmu           = "No s'ha pogut iniciar l'emulador MSX.";
     ls->errorStartEmuNoMachine           = "No hi ha cap màquina MSX configurada per a l'emulació. Trieu-ne una a Opcions -> Emulació -> Màquina MSX.";
     ls->errorStartEmuMachinesDirMissing  = "No s'ha trobat la carpeta Machines.";
+    ls->errorStartEmuUseOwnMachinesDir   = "Voleu utilitzar a partir d'ara la carpeta Machines següent?";
     ls->errorStartEmuMachineNotFound     = "No s'ha pogut trobar la configuració de màquina seleccionada '%s'.";
     ls->errorStartEmuConfigInvalid       = "No s'ha pogut llegir config.ini de la configuració de màquina '%s'. El fitxer pot estar malmès o provenir d'una versió incompatible.";
     ls->errorMissingFiles       = "No s'han pogut carregar els següents fitxers:";
@@ -119,6 +121,8 @@ void langInitCatalan(LanguageStrings* ls)
     ls->errorFlashNotKept       = "Es pot iniciar igualment, però el que deseu no es conservarà.";
     ls->errorFlashFixFile       = "Per solucionar-ho, elimineu o moveu el fitxer següent i torneu a iniciar.";
     ls->errorFlashFixInUse      = "Per solucionar-ho, tanqueu el programa que fa servir el fitxer següent i torneu a iniciar.";
+    ls->errorFlashUnwritable    = "No s'han pogut escriure les dades desades de %s.";
+    ls->errorFlashFixWritable   = "Per solucionar-ho, assegureu-vos que es pot escriure al fitxer següent i torneu a iniciar.";
     ls->errorPortableReadonly   = "El dispositiu portàtil és de només lectura";
     ls->errorMidiOpenFailed     = "No s'ha pogut obrir el dispositiu MIDI '%s'. Potser l'usa una altra aplicació.";
     ls->infoTitle               = "blueMSX+ Informació";
@@ -275,7 +279,7 @@ void langInitCatalan(LanguageStrings* ls)
     ls->menuEthInterface        = "Interfície Ethernet"; 
     ls->menuEthAcceptOthers     = "Accepta connexions d'altres dispositius";
 
-    ls->menuHelpHelp            = "Temes d'ajuda";
+    ls->menuHelpHelp            = "Manual en línia";
     ls->menuHelpAbout           = "Al voltant de blueMSX+";
 
     ls->menuFileCart            = "Ranura de cartutx";
@@ -480,8 +484,7 @@ void langInitCatalan(LanguageStrings* ls)
                                   "======\r\n\r\n"
                                   "This software is provided 'as-is', without any express or implied "
                                   "warranty. In no event will the author(s) be held liable for any damages "
-                                  "arising from the use of this software.\r\n\r\n"
-                                  "Visit www.bluemsx.com for more details.";
+                                  "arising from the use of this software.";
 
     ls->dlgSavePreview          = "Mostra previsualització";
     ls->dlgSaveDate             = "Temps desat:";

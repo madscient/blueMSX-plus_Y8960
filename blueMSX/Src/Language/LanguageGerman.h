@@ -88,6 +88,7 @@ void langInitGerman(LanguageStrings* ls)
     ls->errorCartV9968WithV9990 = "Die V9968-Cartridge kann nicht zusammen mit einer GFX9000 oder Video9000 eingesteckt werden, da beide die Bildausgabe übernehmen. Entfernen Sie zuerst die andere Cartridge.";
     ls->errorCartTwice          = "Die %s-Cartridge kann nicht in beide Steckplätze gleichzeitig eingesteckt werden, da beide dieselben I/O-Ports belegen würden. Entfernen Sie zuerst die andere Cartridge.";
     ls->errorCartTwiceEthernet  = "Die %s-Cartridge kann nicht in beide Steckplätze gleichzeitig eingesteckt werden, da beide dieselbe Ethernet-Schnittstelle belegen würden. Entfernen Sie zuerst die andere Cartridge.";
+    ls->errorCartTwiceSaveFile  = "Die %s-Cartridge kann nicht in beide Steckplätze gleichzeitig eingesteckt werden, da beide dieselbe Speicherdatei verwenden würden. Entfernen Sie zuerst die andere Cartridge.";
     ls->errorCartBuiltIn        = "Dieses Gerät hat %s eingebaut; es kann nicht als Cartridge eingesteckt werden.";
     ls->errorCartBuiltInRemoved = "Dieses Gerät hat %s eingebaut; die Cartridge wurde entfernt.";
     ls->errorDirDiskTooLarge    = "%d Datei(en) passten nicht auf die Disk und wurden ausgelassen.";
@@ -104,10 +105,11 @@ void langInitGerman(LanguageStrings* ls)
     ls->errorDirWriteHost       = "Die Änderungen des MSX konnten nicht in dieses Directory geschrieben werden:\n%s\n\nDas Directory ist möglicherweise schreibgeschützt oder der Datenträger ist voll.\n\nÄnderungen verwerfen?";
     ls->infoDirWriteState       = "Der MSX läuft mit einem geladenen Speicherstand. Änderungen an diesem Directory werden erst zurückgeschrieben, nachdem der MSX aus- und wieder eingeschaltet wurde.";
     ls->infoDirMemory           = "Der Speicher für die Änderungen am Directory übersteigt jetzt %d MB.";
-    ls->errorNoHelp              = "Konnte kein blueMSX+-Hilfe-File finden.";
+    ls->errorNoHelp              = "Das blueMSX+-Handbuch konnte nicht geöffnet werden.";
     ls->errorStartEmu            = "Der MSX-Emulator konnte nicht gestartet werden.";
     ls->errorStartEmuNoMachine           = "Es ist keine MSX-Maschine für die Emulation eingestellt. Wählen Sie eine unter Options -> Emulation -> MSX-Maschine.";
     ls->errorStartEmuMachinesDirMissing  = "Der Ordner Machines wurde nicht gefunden.";
+    ls->errorStartEmuUseOwnMachinesDir   = "Möchten Sie ab jetzt den folgenden Ordner Machines verwenden?";
     ls->errorStartEmuMachineNotFound     = "Die ausgewählte Maschinenkonfiguration '%s' wurde nicht gefunden.";
     ls->errorStartEmuConfigInvalid       = "Die config.ini der Maschinenkonfiguration '%s' konnte nicht gelesen werden. Die Datei ist möglicherweise beschädigt oder stammt aus einer inkompatiblen Version.";
     ls->errorMissingFiles        = "Folgende Dateien konnten nicht geladen werden:";
@@ -119,6 +121,8 @@ void langInitGerman(LanguageStrings* ls)
     ls->errorFlashNotKept        = "Der Start ist trotzdem möglich, aber Gespeichertes bleibt nicht erhalten.";
     ls->errorFlashFixFile        = "Löschen oder verschieben Sie die unten genannte Datei und starten Sie dann neu.";
     ls->errorFlashFixInUse       = "Schließen Sie das Programm, das die unten genannte Datei verwendet, und starten Sie dann neu.";
+    ls->errorFlashUnwritable     = "Die Speicherdaten von %s konnten nicht geschrieben werden.";
+    ls->errorFlashFixWritable    = "Stellen Sie sicher, dass die unten genannte Datei beschreibbar ist, und starten Sie dann neu.";
     ls->errorPortableReadonly    = "Austauschbarer Datenträger ist nur lesbar"; // "Portable device is readonly";        
     ls->errorMidiOpenFailed      = "MIDI-Gerät '%s' konnte nicht geöffnet werden. Wird evtl. von anderer Anwendung genutzt.";
     ls->infoTitle                = "blueMSX+ Info";
@@ -275,7 +279,7 @@ void langInitGerman(LanguageStrings* ls)
     ls->menuEthInterface         = "Ethernet"; // New in 2.6
     ls->menuEthAcceptOthers      = "Verbindungen von anderen Geräten annehmen";
 
-    ls->menuHelpHelp             = "Hilfethemen";
+    ls->menuHelpHelp             = "Online-Handbuch";
     ls->menuHelpAbout            = "Über blueMSX+";
 
     ls->menuFileCart             = "Cartridge-Slot";
@@ -480,8 +484,7 @@ void langInitGerman(LanguageStrings* ls)
                                    "======\r\n\r\n"
                                    "Diese Software wird ''wie sie ist'' zur Verfügung gestellt, ohne jegliche Garantie. "
                                    "In keinem Fall wird der Autor/werden die Autoren haftpflichtig für irgendwelche Schäden,"
-                                   "die aus dem Gebrauch dieser Software entstehen könnten.\r\n\r\n"
-                                   "Besuchen Sie www.bluemsx.com, um nähere Details zu erfahren.";
+                                   "die aus dem Gebrauch dieser Software entstehen könnten.";
 
     ls->dlgSavePreview           = "Zeige Vorschau";
     ls->dlgSaveDate              = "Eingesparte Zeit:";

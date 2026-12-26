@@ -1027,7 +1027,8 @@ char* themeTriggerMemoryRam() {
 
 char* themeTriggerMemoryVram() {
     static char buffer[16];
-    sprintf(buffer, "%dkB", boardGetVramSize() / 1024);
+    UInt32 size = boardGetVramTotalSize() / 1024;
+    sprintf(buffer, size >= 1024 ? "%dMB" : "%dkB", size >= 1024 ? size / 1024 : size);
     return buffer;
 }
 
@@ -1094,8 +1095,8 @@ char* themeTriggerMachineName() {
 }
 
 char* themeTriggerRunningName() {
-	static char baseName[128];
-	createSaveFileBaseName(baseName, propGetGlobalProperties(), 1);
+	static char baseName[256];
+	createSaveFileBaseName(baseName, sizeof(baseName), propGetGlobalProperties(), 1);
 	return baseName;
 }
 

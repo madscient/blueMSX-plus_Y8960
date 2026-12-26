@@ -398,7 +398,7 @@ Every tool that takes an address accepts these forms:
 | `slot1.0:seg5+0x100` | Offset 0x100 in segment 5 of slot 1, subslot 0, whether or not it is paged in. |
 | `slot0.0+0x0100` | Z80 address 0x0100 in a slot that reports no segments; readable only while that slot is paged into that Z80 page. |
 | `ram:seg12+0x1A30` | Offset 0x1A30 in segment 12 of a memory mapper: the one in the slot that page 3 (0xC000-0xFFFF) shows or, if that slot has none, the machine's built-in one. Machines without a memory mapper (most MSX1) cannot use it. The reply says which slot was used. |
-| `vram:0x1B00` | Video memory, at the address the program uses through the VDP (R#14 and ports 0x98/0x99, or a VDP command). In SCREEN 7, 8 and 10-12 the VDP interleaves its two 64 kB banks, so vram:0x8001 is byte 0x14000 of the chips; the tools still use the program's address. A V9968 does not interleave them in SP3, and with 256 kB interleaves each 128 kB half on its own. |
+| `vram:0x1B00` | Video memory, at the address the program uses through the VDP (R#14 and ports 0x98/0x99, or a VDP command). In SCREEN 7, 8 and 10-12 the VDP interleaves its two 64 kB banks, so vram:0x8001 is byte 0x14000 of the chips; the tools still use the program's address. A V9968 does not interleave them in SP3, and in each 256 kB bank interleaves each 128 kB half on its own. |
 
 A segment is what the part "For users" calls a bank. Every address the tools
 print is in one of these forms and can be passed back unchanged. A Z80
@@ -435,14 +435,17 @@ given as `ram:...` also says which slot was used.
 
 `bmsx_mem_read`, `bmsx_mem_write` and `bmsx_undo` take the same `vram:` address:
 an undo puts the bytes back where they were written, even after a screen mode
-change (the V9968's SP3 included), and says so. On a 64 kB VDP in SCREEN 7 or 8
+change (the V9968's SP3 included), and says so. While VR (R#8 bit 3) is 0 on a
+V9938 or V9958 with 128 kB or more, the VDP puts video memory in another order
+and uses 32 kB of it, so several `vram:` addresses below 0x20000 are the same
+byte; the tools follow this too. On a 64 kB VDP in SCREEN 7 or 8
 an odd `vram:` address has no video memory behind it and is refused
 (`out_of_range`). Expansion video memory (vram:0x20000-0x2FFFF, the V9938 MXC
-expansion) is numbered as the chips are, in every screen mode. A 256 kB V9968
-instead takes `vram:` up to 0x3FFFF, and its upper 128 kB follows the same rule
-as the lower, numbered the same even while V58 in R#21 prevents the program
-from accessing it. Its 16 VRAM banks (R#28-R#30) are reached through `vram:`
-too: bank n starts at vram:n*0x40000 (for example bank 9 at vram:0x240000),
+expansion) is numbered as the chips are, in every screen mode. On a V9968, each
+256 kB VRAM bank takes 0x40000 addresses of `vram:`, and its upper 128 kB
+follows the same rule as the lower, numbered the same even while V58 in R#21
+prevents the program from accessing it. The 16 banks (R#28-R#30) follow one
+another: bank n starts at vram:n*0x40000 (for example bank 9 at vram:0x240000),
 whatever V58 is, each laid out like bank 0.
 
 `vram:` is always the VDP's video memory. A V9990 (GFX9000, Video9000) and a
@@ -520,6 +523,9 @@ a state load, a rewind or a step back clears the undo journal.
 
 These cannot be undone:
 
+- A write to video memory, on a V9938 or V9958 with 128 kB or more, while VR in
+  R#8 is not as it was at the write. Trying it drops that write from the
+  journal.
 - A write to ROM, flash, SRAM or a mapper register. Its effect depends on the
   device in that slot (often it switches a bank, whose old value cannot be
   read), so read back to see the result. A write to a bank register of a
@@ -571,8 +577,9 @@ start one.
   options: `--diskA`, `--state` to start from a state file, `--speed`,
   `--paused` to pause as soon as the machine starts, and
   `--exitafter <frames>` with `--screenshot <file>`. `--exitafter` closes the
-  emulator the way the window's X does, with exit code 0; with a window, it
-  asks first if the MSX changed a directory inserted as a disk.
+  emulator the way the window's X does, with exit code 0, or 1 if the
+  screenshot could not be saved; with a window, it asks first if the MSX
+  changed a directory inserted as a disk.
 
 Close an emulator you started with `taskkill /PID <pid>` without `/F`, which
 closes it the way the window's X does: SRAM is saved and the instance file is
@@ -677,7 +684,9 @@ on). A reset, a snapshot restore, a state load, a rewind or a step back ends
 the hunt.
 
 Video memory is searched in the layout the VDP had when the hunt started; if
-the screen mode changes the layout during the hunt, the list says so. On a
+the screen mode changes the layout during the hunt, the list says so. While VR
+in R#8 is not as it was at the start, a V9938 or V9958 with 128 kB or more has
+video memory in another order, and a refine is refused with `layout_differs`. On a
 64 kB VDP in SCREEN 7 or 8 video memory is left out of the hunt.
 
 ## Watches (watchpoints): catching what changed or read a byte
@@ -718,11 +727,13 @@ CPU's reads of it.
 
 A video memory watch watches the address as the VDP lays memory out at each
 write. If the program changes between a linear layout (SCREEN 0-6, or any screen
-mode under the V9968's SP3) and the interleaved one of SCREEN 7/8/10-12, the
+mode under the V9968's SP3) and the interleaved one of SCREEN 7/8/10-12, or
+changes VR in R#8 on a V9938 or V9958 with 128 kB or more, the
 same `vram:` address is another byte; a stop then says the watch was set in the
 other layout. In SCREEN 7, 8 and 10-12 (not in the V9968's SP3) a stop also
 gives the chips' byte number, as the debugger window shows it. Plugin and
-debugger-window watches keep using the chips' own byte numbers. A VDP command
+debugger-window watches keep using the chips' own byte numbers, so after VR in
+R#8 changes they watch another byte. A VDP command
 that started before a screen mode change keeps using the layout it started in,
 and its writes are reported in the layout the VDP has now. On a VDP with 64 kB,
 a watch on an odd address in SCREEN 7 or 8 is refused: there is no video memory
@@ -1174,8 +1185,8 @@ The arguments and their limits:
 - A Z80 address is read through the paging of each moment. If a window in the
   range showed other memory at the take, the call is refused with
   `layout_differs`, which names both; compare the segment instead. A `vram:`
-  range is refused in the same way when the present screen mode orders video
-  memory differently.
+  range is refused in the same way when the present screen mode or VR in R#8
+  orders video memory differently.
 - A snapshot does not contain ROMs, so a range in one is refused with
   `not_in_snapshot`.
 - If one range is refused, the whole call is, and the message names the range.

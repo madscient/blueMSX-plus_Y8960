@@ -290,6 +290,7 @@ int    boardGetIntUnitCount(UInt32 irq);
 UInt8* boardGetRamPage(int page);
 UInt32 boardGetRamSize();
 UInt32 boardGetVramSize();
+UInt32 boardGetVramTotalSize();
 
 int boardUseRom();
 int boardUseMegaRom();
@@ -371,7 +372,6 @@ void boardSetDirectory(const char* dir);
 
 void boardSetFdcTimingEnable(int enable);
 int  boardGetFdcTimingEnable();
-int  boardGetFdcActive(void);
 void boardSetFdcActive();
 
 /* HDD/SD I/O boost: same skip-real-clock-sync mechanism as the FDC
@@ -387,7 +387,6 @@ void boardSetHddSdActive(void);
 ** happens until it stops. */
 void boardSetCasBoostEnable(int enable);
 void boardSetCasActive(void);
-int  boardGetCasActive(void);
 
 /* Boost level handed to the sync callback. Either runs at whatever the host
 ** manages; the disk boost's tail also carries the game's own post-load work. */

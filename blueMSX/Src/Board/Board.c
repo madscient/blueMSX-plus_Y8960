@@ -30,6 +30,7 @@
 */
 #include "Board.h"
 #include "MSX.h"
+#include "MsxPPI.h"
 #include "SVI.h"
 #include "SG1000.h"
 #include "Coleco.h"
@@ -46,6 +47,7 @@
 #include "DebugDeviceManager.h"
 #include "DebugTrace.h"
 #include "V9938.h"
+#include "VdpDebug.h"
 #include "MegaromCartridge.h"
 #include "Disk.h"
 #include "VideoManager.h"
@@ -62,16 +64,8 @@
 #include "Utf8Conv.h"
 #include "ArchTimer.h"
 #include "ArchThread.h"
+#include "ArchFile.h"
 
-#ifndef _WIN32
-/* Non-Windows: paths are already UTF-8, so just copy. */
-static void AnyToUtf8(const char* src, char* dst, int dstCap) {
-    if (dstCap <= 0) return;
-    if (!src) { dst[0] = 0; return; }
-    strncpy(dst, src, dstCap - 1);
-    dst[dstCap - 1] = 0;
-}
-#endif
 #include <string.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -118,6 +112,7 @@ static Machine* boardMachine;
 static BoardInfo boardInfo;
 static UInt32 boardRamSize;
 static UInt32 boardVramSize;
+static UInt32 boardVramBanks = 1;
 static int boardRunning = 0;
 /* Set while the machine is created: the cartridges go in one at a time, so
 ** removed chips are forgotten once boardRun has built everything. */
@@ -196,15 +191,15 @@ void boardReportMissingFile(const char* file, const char* inZip) {
     char entry[512];
     /* Convert the host ACP path to UTF-8 (older .cap/.sta stored paths
     ** in whatever ACP the saving host used). */
-    char fileUtf8[260];
-    char inZipUtf8[260];
+    char fileUtf8[252];     /* both names and " (in )" fit in entry */
+    char inZipUtf8[252];
     if (missingFileCount >= MISSING_FILES_MAX) return;
-    AnyToUtf8(file ? file : "",   fileUtf8,  sizeof(fileUtf8));
-    AnyToUtf8(inZip ? inZip : "", inZipUtf8, sizeof(inZipUtf8));
-    if (inZipUtf8[0]) {
+    if (inZip && inZip[0]) {
+        AnyToUtf8(file ? file : "", fileUtf8, sizeof(fileUtf8));
+        AnyToUtf8(inZip, inZipUtf8, sizeof(inZipUtf8));
         sprintf_s(entry, sizeof(entry), "%s (in %s)", inZipUtf8, fileUtf8);
     } else {
-        sprintf_s(entry, sizeof(entry), "%s", fileUtf8);
+        AnyToUtf8(file ? file : "", entry, sizeof(entry));
     }
     /* Dedupe: multi-slot machines can reference the same ROM more than
     ** once, and machineInitialize hits each slot separately. */
@@ -551,12 +546,13 @@ int boardCaptureCompleteAmount() {
 static int boardCaptureArmRecording(void)
 {
     FILE* f;
+    int saved;
 
     cap.initStateSize = 0;
     capSavingInitState = 1;
-    boardSaveState("cap.tmp", 1);
+    saved = boardSaveState("cap.tmp", 1);
     capSavingInitState = 0;
-    f = fopen("cap.tmp", "rb");
+    f = saved ? fopen("cap.tmp", "rb") : NULL;
     if (f != NULL) {
         cap.initStateSize = (int)fread(cap.initState, 1, sizeof(cap.initState), f);
         fclose(f);
@@ -856,10 +852,11 @@ static void boardCaptureLoadState()
         ** savestate-during-recording carries its own initState — skip in that case. */
         if (cap.initStateSize == 0) {
             FILE* f;
+            int saved;
             capSavingInitState = 1;
-            boardSaveState("cap.tmp", 1);
+            saved = boardSaveState("cap.tmp", 1);
             capSavingInitState = 0;
-            f = fopen("cap.tmp", "rb");
+            f = saved ? fopen("cap.tmp", "rb") : NULL;
             if (f != NULL) {
                 cap.initStateSize = (int)fread(cap.initState, 1, sizeof(cap.initState), f);
                 fclose(f);
@@ -898,13 +895,6 @@ RomType boardGetRomType(int cartNo)
 
 int boardGetFdcTimingEnable() {
     return fdcTimingEnable;
-}
-
-/* True while the FDC/HDD access boost is engaged. Used by the emulator core
-** to decouple the display during the boost (same as user max-speed) so the
-** per-frame present is not on the fast-forward critical path. */
-int boardGetFdcActive(void) {
-    return fdcActive;
 }
 
 void boardSetFdcTimingEnable(int enable) {
@@ -991,10 +981,6 @@ void boardSetCasActive(void) {
     }
 }
 
-int boardGetCasActive(void) {
-    return casActive;
-}
-
 void boardSetCasBoostEnable(int enable) {
     casBoostEnable = enable;
 }
@@ -1039,6 +1025,20 @@ static void onFdcDone(void* ref, UInt32 time)
     fdcActive = 0;
 }
 
+/* A key held on the MSX keyboard holds the boost off, so the machine sees the
+** key down only as long as it really is down. A .cap playback gives the
+** machine its recorded keys instead, so the host's keys do not count then. */
+static int boostLevel(void)
+{
+    if (!fdcActive && !casActive) {
+        return BOARD_BOOST_NONE;
+    }
+    if (cap.state != CAPTURE_PLAY && msxPPIKeyHeld()) {
+        return BOARD_BOOST_NONE;
+    }
+    return casActive ? BOARD_BOOST_TAPE : BOARD_BOOST_DISK;
+}
+
 void boardSetReplaySlice(int replay)
 {
     replaySlice = replay;
@@ -1060,9 +1060,7 @@ static void doSync(UInt32 time, int cause)
         if (mixerIsLogging(boardMixer) || mixerIsTapped(boardMixer)) {
             mixerSync(boardMixer);
         }
-        execTime = syncToRealClock(casActive ? BOARD_BOOST_TAPE :
-                                   fdcActive ? BOARD_BOOST_DISK : BOARD_BOOST_NONE,
-                                   cause);
+        execTime = syncToRealClock(boostLevel(), cause);
     }
     /* A replay of time already run stays out of a WAV capture and a recording;
     ** a step back runs its replay with the sync skipped. */
@@ -2211,7 +2209,11 @@ void boardSetMachine(Machine* machine)
     for (i = FIRST_INTERNAL_HD_INDEX; i < MAX_HD_COUNT; i++) {
         hdType[i] = HD_NONE;
     }
-    for (i = 0; i < machine->slotInfoCount; i++) {
+    /* In the order machineInitialize hands out the drives, skipping the same entries. */
+    for (i = 0; i < machine->slotInfoCount && hdIndex < MAX_HD_COUNT; i++) {
+        if (machine->slotInfo[i].error) {
+            continue;
+        }
         switch (machine->slotInfo[i].romType) {
         case ROM_SUNRISEIDE:  hdType[hdIndex++] = HD_SUNRISEIDE; break;
         case ROM_BEERIDE:     hdType[hdIndex++] = HD_BEERIDE;    break;
@@ -2228,6 +2230,7 @@ void boardSetMachine(Machine* machine)
     // Update RAM info
     boardRamSize  = 0;
     boardVramSize = machine->video.vramSize;
+    boardVramBanks = machine->video.vdpVersion == VDP_V9968 ? VDP_DEBUG_BANKS : 1;
 
     for (i = 0; i < machine->slotInfoCount; i++) {
         if (machine->slotInfo[i].romType == RAM_1KB_MIRRORED) {
@@ -2446,8 +2449,15 @@ int boardSaveState(const char* stateFile, int screenshot)
 
     saveStateDestroy();
 
-    /* A part left out would load as that device starting afresh. */
-    return rv && !saveStateWriteFailed();
+    /* A part left out would load as that device starting afresh, so a state
+    ** file that failed after it was started is removed. */
+    if (!rv || saveStateWriteFailed()) {
+        if (strncmp(stateFile, "mem", 3) != 0) {
+            archFileDelete(stateFile);
+        }
+        return 0;
+    }
+    return 1;
 }
 
 
@@ -2630,6 +2640,12 @@ UInt32 boardGetRamSize()
 UInt32 boardGetVramSize()
 {
     return boardVramSize;
+}
+
+/* All of the VRAM: on a V9968, every bank. Taken from the machine, so it holds while no VDP exists. */
+UInt32 boardGetVramTotalSize()
+{
+    return boardVramSize * boardVramBanks;
 }
 
 int boardUseRom()

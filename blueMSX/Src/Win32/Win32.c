@@ -82,6 +82,7 @@
 #include "DiskFormat.h"
 #include "Win32file.h"
 #include "Win32Help.h"
+#include "version.h"
 #include "Win32Menu.h"
 #include "ImGui/ImGuiWindow.h"
 #include "ImGui/ControlDeck/ControlDeck.h"
@@ -146,6 +147,9 @@
 #define DARK_BG       RGB( 32,  32,  32)
 #define DARK_FG       RGB(240, 240, 240)
 #define DARK_EDIT_BG  RGB( 48,  48,  48)
+#define DARK_DISABLED_FG RGB(128, 128, 128)
+#define DARK_DISABLED_THUMB RGB(112, 112, 112)
+#define DARK_DISABLED_BAR   RGB( 72,  72,  72)
 
 #define WIN32_DARK_SUBCLASS_ID 0xD8B41
 
@@ -286,14 +290,39 @@ void     win32CommonApplyDarkTitle(HWND hwnd) { win32ApplyDarkTitle(hwnd); }
 static void win32ApplyDarkToDialog(HWND hwnd);
 void win32CommonApplyDark(HWND hDlg) { win32ApplyDarkToDialog(hDlg); }
 
+static UINT getDpiForWindow(HWND hwnd);
+static void adjustWindowRectForDpi(RECT* rc, DWORD style, UINT dpi);
+
+int win32CommonHiddenBorder(DWORD style, UINT dpi)
+{
+    RECT frame = { 0, 0, 0, 0 };
+    int  shown = ((int)dpi + 48) / 96;      /* the line drawn around the client */
+
+    adjustWindowRectForDpi(&frame, style, dpi);
+    return max(-frame.left - shown, 0);
+}
+
+void win32CommonWidenByBorder(RECT* work, int border)
+{
+    work->left   -= border;
+    work->right  += border;
+    work->bottom += border;
+}
+
+static int hiddenBorderOf(HWND hwnd)
+{
+    return win32CommonHiddenBorder((DWORD)GetWindowLongPtr(hwnd, GWL_STYLE), getDpiForWindow(hwnd));
+}
+
 /* Move a w x h window at (*x, *y) inside the monitor's work area. Right and
 ** bottom go first so a window larger than the area keeps its title bar on
 ** screen. */
-static void keepOnWorkArea(HMONITOR mon, int* x, int* y, int w, int h)
+static void keepOnWorkArea(HWND hwnd, HMONITOR mon, int* x, int* y, int w, int h)
 {
     MONITORINFO mi;
     mi.cbSize = sizeof(mi);
     if (!GetMonitorInfoW(mon, &mi)) return;
+    win32CommonWidenByBorder(&mi.rcWork, hiddenBorderOf(hwnd));
     if (*x + w > mi.rcWork.right)  *x = mi.rcWork.right  - w;
     if (*y + h > mi.rcWork.bottom) *y = mi.rcWork.bottom - h;
     if (*x < mi.rcWork.left)       *x = mi.rcWork.left;
@@ -321,7 +350,7 @@ void win32CommonCenterOnOwner(HWND hDlg)
     /* Clamp into the work area of the monitor containing the owner so the
     ** dialog can't slip off-screen when the main window is partially off
     ** an edge. */
-    keepOnWorkArea(MonitorFromWindow(owner, MONITOR_DEFAULTTONEAREST),
+    keepOnWorkArea(hDlg, MonitorFromWindow(owner, MONITOR_DEFAULTTONEAREST),
                    &x, &y, dlgW, dlgH);
     SetWindowPos(hDlg, NULL, x, y, 0, 0, SWP_NOSIZE | SWP_NOZORDER);
 }
@@ -365,6 +394,7 @@ static HBRUSH win32GetDarkEditBrush(void) {
 #define WIN32_DARK_TAB_SUBCLASS_ID      0xD8B42
 #define WIN32_DARK_GROUPBOX_SUBCLASS_ID 0xD8B43
 #define WIN32_DARK_HEADER_SUBCLASS_ID   0xD8B44
+#define WIN32_DARK_STATIC_SUBCLASS_ID   0xD8B45
 
 /* Tab control WM_PAINT subclass: NM_CUSTOMDRAW is unreliable for
 ** PropSheet tabs, so own the full painting cycle instead. */
@@ -421,7 +451,7 @@ static LRESULT CALLBACK win32DarkTabSubclassProc(HWND hwnd, UINT msg, WPARAM wp,
 }
 
 /* Radio / checkbox POSTPAINT: DarkMode_Explorer darkens the indicator
-** but not the label, so redraw the caption in DARK_FG ourselves. */
+** but not the label, so redraw the caption in the dark-mode colours ourselves. */
 static LRESULT win32DarkButtonCustomDraw(LPNMCUSTOMDRAW cd) {
     HWND hwnd = cd->hdr.hwndFrom;
     LONG style = GetWindowLongW(hwnd, GWL_STYLE);
@@ -459,7 +489,7 @@ static LRESULT win32DarkButtonCustomDraw(LPNMCUSTOMDRAW cd) {
                 r.left += indW;
             }
             FillRect(hdc, &r, win32GetDarkBkBrush());
-            SetTextColor(hdc, DARK_FG);
+            SetTextColor(hdc, IsWindowEnabled(hwnd) ? DARK_FG : DARK_DISABLED_FG);
             SetBkMode(hdc, TRANSPARENT);
             DrawTextW(hdc, buf, len, &r,
                       DT_VCENTER | DT_SINGLELINE | (leftText ? DT_RIGHT : DT_LEFT));
@@ -468,6 +498,22 @@ static LRESULT win32DarkButtonCustomDraw(LPNMCUSTOMDRAW cd) {
         }
         return CDRF_DODEFAULT;
     }
+    }
+    return CDRF_DODEFAULT;
+}
+
+/* The dark visual style draws the bar of a disabled slider as bright as that of an
+** enabled one, so both of its parts are drawn dimmed here. */
+static LRESULT win32DarkTrackbarCustomDraw(LPNMCUSTOMDRAW cd) {
+    if (cd->dwDrawStage == CDDS_PREPAINT) {
+        return CDRF_NOTIFYITEMDRAW;
+    }
+    if (cd->dwDrawStage == CDDS_ITEMPREPAINT &&
+        (cd->dwItemSpec == TBCD_CHANNEL || cd->dwItemSpec == TBCD_THUMB)) {
+        HBRUSH brush = CreateSolidBrush(cd->dwItemSpec == TBCD_THUMB ? DARK_DISABLED_THUMB : DARK_DISABLED_BAR);
+        FillRect(cd->hdc, &cd->rc, brush);
+        DeleteObject(brush);
+        return CDRF_SKIPDEFAULT;
     }
     return CDRF_DODEFAULT;
 }
@@ -537,6 +583,68 @@ static LRESULT CALLBACK win32DarkHeaderSubclassProc(HWND hwnd, UINT msg, WPARAM 
         }
     } else if (msg == WM_NCDESTROY) {
         RemoveWindowSubclass(hwnd, win32DarkHeaderSubclassProc, id);
+    }
+    return DefSubclassProc(hwnd, msg, wp, lp);
+}
+
+/* The DrawText flags a STATIC style stands for, or -1 for a style that shows no text. */
+static int win32StaticTextFlags(LONG style) {
+    int flags;
+    switch (style & SS_TYPEMASK) {
+    case SS_LEFT:           flags = DT_LEFT   | DT_WORDBREAK | DT_EXPANDTABS; break;
+    case SS_CENTER:         flags = DT_CENTER | DT_WORDBREAK | DT_EXPANDTABS; break;
+    case SS_RIGHT:          flags = DT_RIGHT  | DT_WORDBREAK | DT_EXPANDTABS; break;
+    case SS_LEFTNOWORDWRAP: flags = DT_LEFT   | DT_EXPANDTABS;                break;
+    case SS_SIMPLE:         flags = DT_LEFT   | DT_SINGLELINE;                break;
+    default:                return -1;
+    }
+    if (style & SS_NOPREFIX)    flags |= DT_NOPREFIX;
+    if (style & SS_EDITCONTROL) flags |= DT_EDITCONTROL;
+    if (style & SS_CENTERIMAGE) flags = (flags & ~DT_WORDBREAK) | DT_SINGLELINE | DT_VCENTER;
+    switch (style & SS_ELLIPSISMASK) {
+    case SS_ENDELLIPSIS:  flags = (flags & ~DT_WORDBREAK) | DT_SINGLELINE | DT_END_ELLIPSIS;  break;
+    case SS_PATHELLIPSIS: flags = (flags & ~DT_WORDBREAK) | DT_SINGLELINE | DT_PATH_ELLIPSIS; break;
+    case SS_WORDELLIPSIS: flags = (flags & ~DT_WORDBREAK) | DT_SINGLELINE | DT_WORD_ELLIPSIS; break;
+    }
+    return flags;
+}
+
+/* STATIC direct subclass. The system draws a disabled label embossed, with a white
+** copy one pixel off that stands out on a dark background; this draws it flat. */
+static LRESULT CALLBACK win32DarkStaticSubclassProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp,
+                                                    UINT_PTR id, DWORD_PTR data) {
+    (void)data;
+    if (msg == WM_NCDESTROY) {
+        RemoveWindowSubclass(hwnd, win32DarkStaticSubclassProc, id);
+    }
+    else if (win32IsDarkMode() && !IsWindowEnabled(hwnd)) {
+        int flags = win32StaticTextFlags(GetWindowLongW(hwnd, GWL_STYLE));
+        if (flags != -1 && msg == WM_PAINT) {
+            PAINTSTRUCT ps;
+            RECT rc;
+            wchar_t text[1024];
+            HDC    hdc   = BeginPaint(hwnd, &ps);
+            HFONT  hFont = (HFONT)SendMessageW(hwnd, WM_GETFONT, 0, 0);
+            HFONT  hOld  = hFont ? (HFONT)SelectObject(hdc, hFont) : NULL;
+            HBRUSH bg    = (HBRUSH)SendMessageW(GetParent(hwnd), WM_CTLCOLORSTATIC, (WPARAM)hdc, (LPARAM)hwnd);
+            int    len   = GetWindowTextW(hwnd, text, (int)_countof(text));
+
+            GetClientRect(hwnd, &rc);
+            FillRect(hdc, &rc, bg ? bg : win32GetDarkBkBrush());
+            SetTextColor(hdc, DARK_DISABLED_FG);
+            SetBkMode(hdc, TRANSPARENT);
+            DrawTextW(hdc, text, len, &rc, flags);
+
+            if (hOld) SelectObject(hdc, hOld);
+            EndPaint(hwnd, &ps);
+            return 0;
+        }
+        /* The control may draw itself at once on these, without a WM_PAINT. */
+        if (flags != -1 && (msg == WM_SETTEXT || msg == WM_ENABLE)) {
+            LRESULT rv = DefSubclassProc(hwnd, msg, wp, lp);
+            InvalidateRect(hwnd, NULL, TRUE);
+            return rv;
+        }
     }
     return DefSubclassProc(hwnd, msg, wp, lp);
 }
@@ -730,9 +838,17 @@ static LRESULT CALLBACK win32DarkSubclassProc(HWND hwnd, UINT msg, WPARAM wp, LP
             LPNMHDR nm = (LPNMHDR)lp;
             if (nm && nm->code == NM_CUSTOMDRAW) {
                 wchar_t cls[64];
-                if (GetClassNameW(nm->hwndFrom, cls, (int)_countof(cls)) > 0 &&
-                    lstrcmpiW(cls, L"Button") == 0) {
-                    return win32DarkButtonCustomDraw((LPNMCUSTOMDRAW)nm);
+                if (GetClassNameW(nm->hwndFrom, cls, (int)_countof(cls)) > 0) {
+                    if (lstrcmpiW(cls, L"Button") == 0) {
+                        return win32DarkButtonCustomDraw((LPNMCUSTOMDRAW)nm);
+                    }
+                    if (lstrcmpiW(cls, TRACKBAR_CLASSW) == 0 && !IsWindowEnabled(nm->hwndFrom)) {
+                        /* The pages update a slider's value on this notification too. */
+                        if (((LPNMCUSTOMDRAW)nm)->dwDrawStage == CDDS_PREPAINT) {
+                            DefSubclassProc(hwnd, msg, wp, lp);
+                        }
+                        return win32DarkTrackbarCustomDraw((LPNMCUSTOMDRAW)nm);
+                    }
                 }
             }
             break;
@@ -771,7 +887,7 @@ static LRESULT CALLBACK win32DarkSubclassProc(HWND hwnd, UINT msg, WPARAM wp, LP
             ** there is a visible highlight against the menu strip's DARK_BG. */
             bgBrush = (hot || selected) ? win32GetDarkEditBrush()
                                         : win32GetDarkBkBrush();
-            fgColor = disabled ? RGB(128, 128, 128) : DARK_FG;
+            fgColor = disabled ? DARK_DISABLED_FG : DARK_FG;
 
             FillRect(hdc, &pUDMI->dis.rcItem, bgBrush);
 
@@ -829,6 +945,8 @@ static BOOL CALLBACK win32DarkApplyChild(HWND child, LPARAM lp) {
     win32AllowDarkForWindow(child, dark && lstrcmpiW(className, L"ListBox") != 0);
 
     if (lstrcmpiW(className, L"STATIC") == 0) {
+        if (dark) SetWindowSubclass(child, win32DarkStaticSubclassProc, WIN32_DARK_STATIC_SUBCLASS_ID, 0);
+        else      RemoveWindowSubclass(child, win32DarkStaticSubclassProc, WIN32_DARK_STATIC_SUBCLASS_ID);
         return TRUE;
     }
 
@@ -1108,7 +1226,7 @@ void updateDialogPos(HWND hwnd, int dialogID, int noMove, int noSize)
     if (mon == NULL) {
         mon = MonitorFromWindow(parent, MONITOR_DEFAULTTONEAREST);
     }
-    keepOnWorkArea(mon, &x, &y, w, h);
+    keepOnWorkArea(hwnd, mon, &x, &y, w, h);
 
     SetWindowPos(hwnd, NULL, x, y, w, h, SWP_NOZORDER | (noSize ? SWP_NOSIZE : 0));
 }
@@ -1299,14 +1417,14 @@ static BOOL_DLG_RET CALLBACK dskProc(HWND hDlg, UINT iMsg, WPARAM wParam, LPARAM
 
             {
                 /* fileNameInZip is the zip entry in the zip's stored encoding
-                ** (typically ACP / CP932). Pass it through AnyToUtf8 so the
-                ** Unicode SetWindowTextW path renders the entry name correctly. */
-                char displayName[512];
-                const char* src = stripPath(*pProperties->media.disks[0].fileNameInZip ?
-                                            pProperties->media.disks[0].fileNameInZip :
-                                            pProperties->media.disks[0].fileName);
+                ** (typically ACP / CP932). It is converted before the split:
+                ** the second byte of a CP932 character can be a backslash. */
+                char displayName[PROP_MAXPATH * 4];
+                const char* src = *pProperties->media.disks[0].fileNameInZip ?
+                                  pProperties->media.disks[0].fileNameInZip :
+                                  pProperties->media.disks[0].fileName;
                 AnyToUtf8(src, displayName, sizeof(displayName));
-                SetWindowTextU(GetDlgItem(hDlg, IDC_DISKIMAGE), displayName);
+                SetWindowTextU(GetDlgItem(hDlg, IDC_DISKIMAGE), stripPath(displayName));
             }
             if (!show) {
                 enterDialogShow();
@@ -2087,58 +2205,74 @@ static void raceTestDumpActivity(void)
 
 /* Runs on the emulator thread while a cartridge is created, so the dialog is
 ** left to the window: a modal box here would stall the thread being waited on. */
-static void flashProblemPost(int problem, const char* fileName)
+static void flashProblemPost(int problem, const char* fileName, const char* softwareName)
 {
-    char* copy = (char*)malloc(strlen(fileName) + 1);
+    /* One block: the file name, then the software name (empty for none). */
+    size_t fileLen = strlen(fileName) + 1;
+    size_t nameLen = softwareName != NULL ? strlen(softwareName) + 1 : 1;
+    char* copy = (char*)malloc(fileLen + nameLen);
 
     if (copy == NULL) {
         return;
     }
-    strcpy(copy, fileName);
+    memcpy(copy, fileName, fileLen);
+    if (softwareName != NULL) {
+        memcpy(copy + fileLen, softwareName, nameLen);
+    }
+    else {
+        copy[fileLen] = 0;
+    }
     if (getMainHwnd() == NULL || !PostMessage(getMainHwnd(), WM_FLASHPROBLEM, problem, (LPARAM)copy)) {
         free(copy);
     }
 }
 
-/* Once per file: loading a state or resetting creates the cartridge again. */
+/* Once per file, name and problem: loading a state or resetting creates the cartridge again. */
 static void flashProblemShow(int problem, char* fileName)
 {
     static char* shown[32];
+    static int shownProblem[32];
     static int shownCount = 0;
+    const char* softwareName = fileName + strlen(fileName) + 1;
     const char* text;
     const char* fix;
+    const char* name;
     const char* base;
-    char game[256];
-    char cause[768];
-    char body[2048];
+    char game[768];
+    char cause[1024];
+    char body[4096];
     char* dot;
     int kept = 0;
     int i;
 
     for (i = 0; i < shownCount; i++) {
-        if (_stricmp(shown[i], fileName) == 0) {
+        if (shownProblem[i] == problem && _stricmp(shown[i], fileName) == 0 &&
+            strcmp(shown[i] + strlen(shown[i]) + 1, softwareName) == 0) {
             free(fileName);
             return;
         }
     }
     if (shownCount < 32) {
+        shownProblem[shownCount] = problem;
         shown[shownCount++] = fileName;
         kept = 1;
     }
 
-    text = problem == AMDFLASH_PROBLEM_SRAM_SIZE   ? langErrorFlashSramSize() :
+    text = problem == AMDFLASH_PROBLEM_SRAM_SIZE     ? langErrorFlashSramSize() :
            problem == AMDFLASH_PROBLEM_FLASH_INVALID ? langErrorFlashInvalid() :
+           problem == AMDFLASH_PROBLEM_UNWRITABLE    ? langErrorFlashUnwritable() :
                                                        langErrorFlashUnreadable();
-    fix  = problem == AMDFLASH_PROBLEM_UNREADABLE ? langErrorFlashFixInUse() : langErrorFlashFixFile();
-    /* The save file is named after the ROM, so its name stands for the game. */
-    base = fileName;
-    for (i = 0; fileName[i]; i++) {
-        if (fileName[i] == '\\' || fileName[i] == '/') {
-            base = fileName + i + 1;
+    fix  = problem == AMDFLASH_PROBLEM_UNREADABLE ? langErrorFlashFixInUse() :
+           problem == AMDFLASH_PROBLEM_UNWRITABLE ? langErrorFlashFixWritable() : langErrorFlashFixFile();
+    /* The name given, else the save file's, which is named after the ROM. */
+    name = softwareName[0] ? softwareName : fileName;
+    base = name;
+    for (i = 0; name[i]; i++) {
+        if (name[i] == '\\' || name[i] == '/') {
+            base = name + i + 1;
         }
     }
-    strncpy(game, base, sizeof(game) - 1);
-    game[sizeof(game) - 1] = 0;
+    Utf8CopyBounded(base, game, sizeof(game));
     dot = strrchr(game, '.');
     if (dot != NULL) {
         *dot = 0;
@@ -2209,6 +2343,8 @@ typedef struct {
     char pCurDir[MAX_PATH];
     Video* pVideo;
     int minimized;
+    /* A close that came in the middle of a stop or start; the main loop posts it again. */
+    int closeLater;
     /* Started with /hidden: never shown, silent, and no dialogs. */
     int hidden;
     /* /topmost and /title, for this run only. */
@@ -2219,6 +2355,7 @@ typedef struct {
     /* /exitafter and /screenshot. Zero frames means run until told to stop. */
     int exitAfterFrames;
     char exitScreenshot[MAX_PATH];
+    int exitCode;
     Mixer* mixer;
     int enteringFullscreen;
     Shortcuts* shortcuts;
@@ -2334,6 +2471,21 @@ static HWND findRunningInstance(void)
 
 static WinState st;
 
+/* The saved machine and the one this run starts instead, when it reads another
+** machines directory than the saved one. Both are empty otherwise. */
+static char savedMachineName[PROP_MAXPATH];
+static char substituteMachineName[PROP_MAXPATH];
+
+/* Returns 1 if it put the saved name back; a machine picked since then stays. */
+static int restoreSavedMachineName(void)
+{
+    if (substituteMachineName[0] == 0 ||
+        strcmp(pProperties->emulation.machineName, substituteMachineName) != 0) {
+        return 0;
+    }
+    strcpy(pProperties->emulation.machineName, savedMachineName);
+    return 1;
+}
 
 /* One ProgID per system family so each extension's description in
 ** Default Apps stays accurate. */
@@ -2480,13 +2632,21 @@ void archShowPropertiesDialog(PropPage  startPane) {
         int  now  = *mute;
         int  before;
         int  muted = !now && emuCommandLineSavedInt(mute, &before);
+        int  substituted;
 
         if (muted) {
             *mute = before;
         }
         /* After every page has applied: the driver and the filter come from different pages. */
         propVideoFitFilter(pProperties);
+        substituted = restoreSavedMachineName();
         propSave(pProperties);
+        if (substituted) {
+            strcpy(pProperties->emulation.machineName, substituteMachineName);
+        }
+        else {
+            substituteMachineName[0] = 0;   /* another machine is saved now */
+        }
         *mute = now;
         emuCommandLineDropOverridesExcept(muted ? mute : NULL);
     }
@@ -4619,6 +4779,11 @@ static LRESULT CALLBACK wndProc(HWND hwnd, UINT iMsg, WPARAM wParam, LPARAM lPar
         return 0;
         
     case WM_CLOSE:
+        /* Sent in the middle of a stop or start: closed once what asked for it is done. */
+        if (emulatorIsSwitching()) {
+            st.closeLater = 1;
+            return 0;
+        }
         /* Asked here, where staying open is still possible. */
         emulatorSuspend();
         if (!actionDirWriteBack(-1)) {
@@ -4639,13 +4804,18 @@ static LRESULT CALLBACK wndProc(HWND hwnd, UINT iMsg, WPARAM wParam, LPARAM lPar
         return 0;
 
     case WM_ENDSESSION:
-        /* The process is ended once this returns: finish the file first. */
+        /* The process is ended once this returns: the save files and the recording come first. */
         if (wParam) {
+            emulatorStop();
             recorderFinishForExit();
         }
         return 0;
 
     case WM_QUERYENDSESSION:
+        /* Sent in the middle of a stop: the thread it waits for may still use the disks. */
+        if (emulatorIsSwitching()) {
+            emulatorStop();
+        }
         if (actionDirAnyPending()) {
             emulatorSuspend();
             if (!actionDirWriteBack(-1)) {
@@ -5205,6 +5375,11 @@ static int commandLinePrintLists(char* cmdLine)
         ArrayList* machineList = arrayListCreate();
         ArrayListIterator* iterator;
 
+        if (!archFileExists(machineGetDirectory())) {
+            char message[PROP_MAXPATH + 64];
+            sprintf(message, "/listmachines: the Machines folder was not found: %s", machineGetDirectory());
+            commandLineFail(message);
+        }
         /* The roms are checked, which is what /machine accepts. */
         machineFillAvailable(machineList, 1);
         iterator = arrayListCreateIterator(machineList);
@@ -5595,6 +5770,7 @@ WINAPI WinMain(HINSTANCE hInst, HINSTANCE hPrevInst, PSTR szLine, int iShow)
         {
             char themeName[64];
             char savedMachine[PROP_MAXPATH];
+            int argumentDir = !resetRegistry && emuCheckValueArgument(szLine, "machinedir") != NULL;
             if (GetSystemMetrics(SM_CYSCREEN) > 600) {
                 strcpy(themeName, "DIGIblue SUITE-X2");
             }
@@ -5604,8 +5780,22 @@ WINAPI WinMain(HINSTANCE hInst, HINSTANCE hPrevInst, PSTR szLine, int iShow)
             /* This is read before propCreate, which is about to replace it. */
             strcpy(savedMachine, propGetSavedMachineName());
 
+            /* propCreate checks the saved machine name against this directory. */
+            if (!resetRegistry && !argumentDir) {
+                const char* savedDir = propGetSavedMachinesDir();
+                /* A missing folder is set as well: the start of the machine reports it. */
+                if (savedDir[0] != 0) {
+                    machineSetDirectory(savedDir);
+                }
+            }
+
             pProperties = propCreate(resetRegistry, getLangType(), kbdLang, syncMode, themeName);
 
+            if (argumentDir && savedMachine[0] != 0 &&
+                strcmp(pProperties->emulation.machineName, savedMachine) != 0) {
+                strcpy(savedMachineName, savedMachine);
+                strcpy(substituteMachineName, pProperties->emulation.machineName);
+            }
             if (emuCheckValueArgument(szLine, "machinedir") != NULL &&
                 !commandLineWantsList(szLine)) {
                 ArrayList* machineList = arrayListCreate();
@@ -5726,22 +5916,11 @@ WINAPI WinMain(HINSTANCE hInst, HINSTANCE hPrevInst, PSTR szLine, int iShow)
         emuCommandLineOverrideString(pProperties->capture.replayDir, "");
     }
 
-    /* A /machinedir on the line outranks the file, so here it is only recorded
-    ** as a one-shot. */
-    if (emuCheckValueArgument(szLine, "machinedir") != NULL) {
-        char previous[PROP_MAXPATH];
-        strcpy(previous, pProperties->emulation.machinesDir);
-        strncpy(pProperties->emulation.machinesDir, machineGetDirectory(),
-                sizeof(pProperties->emulation.machinesDir) - 1);
-        pProperties->emulation.machinesDir[sizeof(pProperties->emulation.machinesDir) - 1] = 0;
-        emuCommandLineOverrideString(pProperties->emulation.machinesDir, previous);
-    }
-    else if (pProperties->emulation.machinesDir[0]) {
-        machineSetDirectory(pProperties->emulation.machinesDir);
-    } else {
-        strncpy(pProperties->emulation.machinesDir, machineGetDirectory(),
-                sizeof(pProperties->emulation.machinesDir) - 1);
-        pProperties->emulation.machinesDir[sizeof(pProperties->emulation.machinesDir) - 1] = 0;
+    /* The default directory is saved as an empty value, so a moved program
+    ** folder uses its own Machines. */
+    sprintf(buffer, "%s\\Machines", st.pCurDir);
+    if (_stricmp(pProperties->emulation.machinesDir, buffer) == 0) {
+        pProperties->emulation.machinesDir[0] = 0;
     }
 
     /* langInit runs first, because the lists below print names that come from
@@ -5946,13 +6125,13 @@ WINAPI WinMain(HINSTANCE hInst, HINSTANCE hPrevInst, PSTR szLine, int iShow)
     }
 
     {
-        /* The window is kept reachable on the monitor its corner falls on, not
-        ** on the primary one. */
+        /* The window is kept reachable on the monitor its visible corner falls
+        ** on, not on the primary one. */
         POINT corner;
         HMONITOR mon;
         MONITORINFO mi;
 
-        corner.x = pProperties->video.windowX;
+        corner.x = pProperties->video.windowX + hiddenBorderOf(st.hwnd);
         corner.y = pProperties->video.windowY;
         mon = MonitorFromPoint(corner, MONITOR_DEFAULTTONEAREST);
         mi.cbSize = sizeof(mi);
@@ -5963,8 +6142,9 @@ WINAPI WinMain(HINSTANCE hInst, HINSTANCE hPrevInst, PSTR szLine, int iShow)
             if (pProperties->video.windowY > mi.rcWork.bottom - 300) {
                 pProperties->video.windowY = mi.rcWork.bottom - 300;
             }
-            if (pProperties->video.windowX < mi.rcWork.left) {
-                pProperties->video.windowX = mi.rcWork.left;
+            /* At the left edge the invisible border is outside, a negative place that the ini gives back as 0. */
+            if (pProperties->video.windowX <= mi.rcWork.left) {
+                pProperties->video.windowX = mi.rcWork.left - hiddenBorderOf(st.hwnd);
             }
             if (pProperties->video.windowY < mi.rcWork.top) {
                 pProperties->video.windowY = mi.rcWork.top;
@@ -6129,7 +6309,13 @@ WINAPI WinMain(HINSTANCE hInst, HINSTANCE hPrevInst, PSTR szLine, int iShow)
             emulatorGetFramesRun() >= (UInt32)st.exitAfterFrames)
         {
             if (st.exitScreenshot[0] != 0) {
-                archScreenCaptureToFile(SC_LARGE, st.exitScreenshot);
+                if (!archScreenCaptureToFile(SC_LARGE, st.exitScreenshot)) {
+                    char message[MAX_PATH + 64];
+                    sprintf(message, "blueMSX+: /screenshot: cannot save the screenshot to: %s\r\n", st.exitScreenshot);
+                    /* Not commandLineReport: its box would keep an unattended run open. */
+                    consoleWriteTo(STD_ERROR_HANDLE, message);
+                    st.exitCode = 1;
+                }
                 st.exitScreenshot[0] = 0;
             }
             st.exitAfterFrames = 0;
@@ -6157,6 +6343,10 @@ WINAPI WinMain(HINSTANCE hInst, HINSTANCE hPrevInst, PSTR szLine, int iShow)
         /* Not inside any handler, menu or dialog: what they changed is done. */
         dbgChangesDone();
         ctrlSocketPoll();
+        if (st.closeLater) {
+            st.closeLater = 0;
+            PostMessage(st.hwnd, WM_CLOSE, 0, 0);
+        }
         if (rv == WAIT_OBJECT_0) {
             /* The drivers flip the view frame as they draw. A hidden run draws
             ** nothing, so it flips here, which is what a screenshot reads. */
@@ -6196,6 +6386,7 @@ WINAPI WinMain(HINSTANCE hInst, HINSTANCE hPrevInst, PSTR szLine, int iShow)
     toastDestroy();
     /* This is the last thing before the settings are written. */
     emuCommandLineRestoreOverrides();
+    restoreSavedMachineName();
     propDestroy(pProperties);
 
     archSoundDestroy();
@@ -6208,7 +6399,7 @@ WINAPI WinMain(HINSTANCE hInst, HINSTANCE hPrevInst, PSTR szLine, int iShow)
 
     CoUninitialize();
 
-    exit(0);
+    exit(st.exitCode);
 
     return 0;
 }
@@ -6224,22 +6415,30 @@ void archShowCassettePosDialog()
     exitDialogShow();
 }
 
+/* Opens the online manual for this version: Japanese for the Japanese UI, English otherwise. */
 void archShowHelpDialog()
 {
-    HINSTANCE rv = 0;
-    /* NOTE: leaks 10 resource handles everytime ShellExecute is called, XP SP2 */
-    if (pProperties->language == EMU_LANG_JAPANESE) {
-         rv = ShellExecute(getMainHwnd(), "open", "blueMSXjp.chm", NULL, NULL, SW_SHOWNORMAL);
+    char url[128];
+    char text[512];
+
+    _snprintf(url, sizeof(url) - 1, "https://hesoten.github.io/blueMSX-plus/v%s/%s", BLUE_MSX_VERSION,
+              pProperties->language == EMU_LANG_JAPANESE ? "" : "en/");
+    url[sizeof(url) - 1] = 0;
+
+    if (st.hidden) {
+        commandLineReport(url);
+        return;
     }
-    if (pProperties->language == EMU_LANG_DUTCH) {
-         rv = ShellExecute(getMainHwnd(), "open", "blueMSXnl.chm", NULL, NULL, SW_SHOWNORMAL);
+    if ((INT_PTR)ShellExecuteA(getMainHwnd(), "open", url, NULL, NULL, SW_SHOWNORMAL) > 32) {
+        return;
     }
-    if (rv <= (HINSTANCE)32) {
-        rv = ShellExecute(getMainHwnd(), "open", "blueMSX.chm", NULL, NULL, SW_SHOWNORMAL);
-    }
-    if (rv <= (HINSTANCE)32) {
-        MessageBoxU(st.hwnd, langErrorNoHelp(), langErrorTitle(), MB_OK);
-    }
+
+    /* Shows the URL so it can be opened by hand. */
+    _snprintf(text, sizeof(text) - 1, "%s\r\n\r\n%s", langErrorNoHelp(), url);
+    text[sizeof(text) - 1] = 0;
+    enterDialogShow();
+    MessageBoxU(st.hwnd, text, langErrorTitle(), MB_OK);
+    exitDialogShow();
 }
 
 void archShowAboutDialog()
@@ -6290,6 +6489,7 @@ int archCartClashRefused(Properties* pProperties, int cartNo, int romType, const
     ** could take the device from the first one when the machine is rebuilt. */
     int v9990 = (romType == ROM_GFX9000 || romType == ROM_VIDEO9000) && (other == ROM_GFX9000 || other == ROM_VIDEO9000);
     CartTwin chip = romTypeListCartTwin(romType, romTypeListCartFromName(cartName) == romType, other,
+                                        romTypeListCartFromName(pProperties->media.carts[cartNo ^ 1].fileName) == other,
                                         pProperties->emulation.machineName);
     int twin = (romType == ROM_Y8960 && other == ROM_Y8960) || v9990 || chip != CART_TWIN_NONE;
     if (clash || twin) {
@@ -6621,6 +6821,11 @@ static INT_PTR CALLBACK largeMsgProc(HWND hDlg, UINT msg, WPARAM wParam, LPARAM 
         win32CommonCenterOnOwner(hDlg);
 
         win32CommonApplyDark(hDlg);
+        if ((info->type & MB_DEFMASK) == MB_DEFBUTTON2 && btnCount > 1) {
+            SendMessage(hDlg, DM_SETDEFID, GetDlgCtrlID(btnHwnds[1]), 0);
+            SetFocus(btnHwnds[1]);
+            return FALSE;
+        }
         return TRUE;
     }
     case WM_COMMAND: {
@@ -6903,12 +7108,61 @@ static void showStartEmuFailDialogShared(void)
     }
 }
 
+/* Only the folder the settings name can be given up, not one from the command line. */
+static int canOfferOwnMachinesDir(void)
+{
+    char ownDir[PROP_MAXPATH + 16];
+
+    sprintf(ownDir, "%s\\Machines", st.pCurDir);
+    return !st.hidden && pProperties->emulation.machinesDir[0] != 0 &&
+           strcmp(pProperties->emulation.machinesDir, machineGetDirectory()) == 0 &&
+           archFileExists(ownDir);
+}
+
+/* Offers the Machines folder beside the program for the missing one the settings
+** name. Returns 1 if the user took it. */
+static int offerOwnMachinesDir(void)
+{
+    char ownDir[PROP_MAXPATH + 16];
+    char body[2 * PROP_MAXPATH + 1024];
+    int answer;
+    /* An owned popup of a window that is not up yet gets no taskbar button. */
+    HWND owner = IsWindowVisible(st.hwnd) ? getMainHwnd() : NULL;
+
+    sprintf(ownDir, "%s\\Machines", st.pCurDir);
+    _snprintf(body, sizeof(body) - 1, "%s\n\n%s\n\n%s\n\n%s",
+              langErrorStartEmuMachinesDirMissing(), machineGetDirectory(),
+              langErrorStartEmuUseOwnMachinesDir(), ownDir);
+    body[sizeof(body) - 1] = 0;
+    enterDialogShow();
+    answer = MessageBoxLargeU(owner, langErrorStartEmu(), body, langErrorTitle(),
+                              MB_ICONHAND | MB_YESNO | MB_DEFBUTTON2);
+    exitDialogShow();
+    if (answer != IDYES) {
+        return 0;
+    }
+
+    machineSetDirectory(ownDir);
+    pProperties->emulation.machinesDir[0] = 0;
+    return 1;
+}
+
 /* Diagnoses machineName and shows the specific failure reason; Emulator.c
 ** must not also call archEmulationStartFailure() (would double the dialog). */
 void archShowStartEmuFailDialog(const char* machineName)
 {
     char body[1024];
     MachineLoadReason reason = machineDiagnose(machineName);
+
+    if (reason == MACHINE_LOAD_MACHINES_DIR_MISSING && canOfferOwnMachinesDir()) {
+        if (!offerOwnMachinesDir()) {
+            return;
+        }
+        reason = machineDiagnose(machineName);
+        if (reason == MACHINE_LOAD_OK) {
+            return;
+        }
+    }
 
     switch (reason) {
     case MACHINE_LOAD_NO_NAME:
@@ -7809,7 +8063,7 @@ char* archFilenameGetOpenRom(Properties* properties, int cartSlot, RomType* romT
         (strcasestr(properties->emulation.machineName, "SVI-328")!=0)) {
         defaultDir = properties->cartridge.defDirSVI; }
 
-    sprintf(extensionList, "%s   (*.rom, *.ri, *.mx1, *.mx2, *.col, *.sms, *.sg, *.sc, *.zip)#*.rom; *.ri; *.mx1; *.mx2; *.col; *.sg; *.sc; *.zip#%s   (*.*)#*.*#", langFileRom(), langFileAll());
+    sprintf(extensionList, "%s   (*.rom, *.ri, *.mx1, *.mx2, *.col, *.sms, *.sg, *.sc, *.zip)#*.rom; *.ri; *.mx1; *.mx2; *.col; *.sms; *.sg; *.sc; *.zip#%s   (*.*)#*.*#", langFileRom(), langFileAll());
     replaceCharInString(extensionList, '#', 0);
 
     enterDialogShow();

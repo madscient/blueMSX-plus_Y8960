@@ -88,6 +88,7 @@ void langInitChineseTraditional(LanguageStrings* ls)
     ls->errorCartV9968WithV9990 = "V9968 卡匣無法與 GFX9000 或 Video9000 同時插入，因為兩者都會接管畫面。請先取出另一個卡匣。";
     ls->errorCartTwice          = "%s 卡匣無法同時插入兩個插槽，因為兩者會使用相同的 I/O 埠。請先取出另一個卡匣。";
     ls->errorCartTwiceEthernet  = "%s 卡匣無法同時插入兩個插槽，因為兩者會使用同一個乙太網路介面。請先取出另一個卡匣。";
+    ls->errorCartTwiceSaveFile  = "%s 卡匣無法同時插入兩個插槽，因為兩者會使用同一個存檔檔案。請先取出另一個卡匣。";
     ls->errorCartBuiltIn        = "此機型已內建 %s，因此無法作為卡匣插入。";
     ls->errorCartBuiltInRemoved = "此機型已內建 %s，因此已移除該卡匣。";
     ls->errorDirDiskTooLarge    = "%d 個檔案無法放入磁碟，已被排除。";
@@ -104,10 +105,11 @@ void langInitChineseTraditional(LanguageStrings* ls)
     ls->errorDirWriteHost       = "無法將 MSX 所做的變更寫入此目錄:\n%s\n\n目錄可能是唯讀的，或磁碟空間不足。\n\n要捨棄這些變更嗎？";
     ls->infoDirWriteState       = "MSX 正從已儲存的狀態執行。在關閉並重新開啟 MSX 電源之前，對此目錄的變更不會寫回。";
     ls->infoDirMemory           = "保存對目錄的變更所需的記憶體已超過 %d MB。";
-    ls->errorNoHelp             = "無法找到 blueMSX+ 說明檔案。";
+    ls->errorNoHelp             = "無法開啟 blueMSX+ 手冊。";
     ls->errorStartEmu           = "無法啟動 MSX 模擬器。";
     ls->errorStartEmuNoMachine           = "尚未設定用於模擬的 MSX 機器。請在 選項 -> 模擬 -> MSX 機種 中選擇一個。";
     ls->errorStartEmuMachinesDirMissing  = "找不到 Machines 資料夾。";
+    ls->errorStartEmuUseOwnMachinesDir   = "今後是否使用以下 Machines 資料夾？";
     ls->errorStartEmuMachineNotFound     = "找不到所選的機器組態 '%s'。";
     ls->errorStartEmuConfigInvalid       = "無法讀取機器組態 '%s' 的 config.ini。該檔案可能已損壞，或來自不相容的版本。";
     ls->errorMissingFiles       = "無法載入以下檔案：";
@@ -119,6 +121,8 @@ void langInitChineseTraditional(LanguageStrings* ls)
     ls->errorFlashNotKept       = "仍可以啟動，但之後儲存的內容不會保留。";
     ls->errorFlashFixFile       = "若要解決，請刪除或移走下列檔案，然後重新啟動。";
     ls->errorFlashFixInUse      = "若要解決，請關閉正在使用下列檔案的程式，然後重新啟動。";
+    ls->errorFlashUnwritable    = "無法寫入「%s」的存檔。";
+    ls->errorFlashFixWritable   = "若要解決，請確認下列檔案可以寫入，然後重新啟動。";
     ls->errorPortableReadonly   = "可攜式裝置為唯讀屬性";        
     ls->errorMidiOpenFailed     = "無法開啟 MIDI 裝置 '%s'。可能有其他應用程式正在使用它。";
     ls->infoTitle               = "blueMSX+ 資訊";
@@ -275,7 +279,7 @@ void langInitChineseTraditional(LanguageStrings* ls)
     ls->menuEthInterface        = "Ethernet"; 
     ls->menuEthAcceptOthers     = "接受來自其他裝置的連線";
 
-    ls->menuHelpHelp            = "說明主題";
+    ls->menuHelpHelp            = "線上手冊";
     ls->menuHelpAbout           = "關於 blueMSX+";
 
     ls->menuFileCart            = "卡匣插槽";
@@ -480,8 +484,7 @@ void langInitChineseTraditional(LanguageStrings* ls)
                                   "======\r\n\r\n"
                                   "這個軟體依據目前的狀態來提供，沒有任何明確的或暗示的擔保。 "
                                   "在任何情況下，使用這個軟體所造成的損害需要使用者自己承擔， "
-                                  "作者不承擔任何的責任。\r\n\r\n"
-                                  "請訪問 www.bluemsx.com 取得更多細節。";
+                                  "作者不承擔任何的責任。";
 
     ls->dlgSavePreview          = "顯示預覽";
     ls->dlgSaveDate             = "儲存時間:";

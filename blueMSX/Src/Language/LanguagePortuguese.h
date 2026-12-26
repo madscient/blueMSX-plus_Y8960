@@ -88,6 +88,7 @@ void langInitPortuguese(LanguageStrings* ls)
     ls->errorCartV9968WithV9990 = "O cartucho V9968 não pode ser inserido junto com um GFX9000 ou Video9000, pois ambos assumem a tela. Remova primeiro o outro cartucho.";
     ls->errorCartTwice          = "O cartucho %s não pode ser inserido nos dois slots ao mesmo tempo, pois ambos usariam as mesmas portas de E/S. Remova primeiro o outro cartucho.";
     ls->errorCartTwiceEthernet  = "O cartucho %s não pode ser inserido nos dois slots ao mesmo tempo, pois ambos usariam a mesma interface Ethernet. Remova primeiro o outro cartucho.";
+    ls->errorCartTwiceSaveFile  = "O cartucho %s não pode ser inserido nos dois slots ao mesmo tempo, pois ambos usariam o mesmo arquivo de dados salvos. Remova primeiro o outro cartucho.";
     ls->errorCartBuiltIn        = "Esta máquina tem %s embutido; não pode ser inserido como cartucho.";
     ls->errorCartBuiltInRemoved = "Esta máquina tem %s embutido; o cartucho foi removido.";
     ls->errorDirDiskTooLarge    = "%d arquivo(s) não couberam no disco e foram omitidos.";
@@ -104,10 +105,11 @@ void langInitPortuguese(LanguageStrings* ls)
     ls->errorDirWriteHost       = "As alterações feitas pelo MSX não puderam ser gravadas neste diretório:\n%s\n\nO diretório pode ser somente leitura ou o disco pode estar cheio.\n\nDescartar as alterações?";
     ls->infoDirWriteState       = "O MSX está em execução a partir de um estado salvo. As alterações neste diretório não serão gravadas até que o MSX seja desligado e ligado novamente.";
     ls->infoDirMemory           = "A memória necessária para guardar as alterações ao diretório já ultrapassa %d MB.";
-    ls->errorNoHelp             = "Nao foi localizado arquivo ajuda do blueMSX+";
+    ls->errorNoHelp             = "Não foi possível abrir o manual do blueMSX+.";
     ls->errorStartEmu           = "Falha ao Iniciar o emulador MSX.";
     ls->errorStartEmuNoMachine           = "Nenhuma máquina MSX configurada para emulação. Escolha uma em Opções -> Emulação -> MSX.";
     ls->errorStartEmuMachinesDirMissing  = "A pasta Machines não foi encontrada.";
+    ls->errorStartEmuUseOwnMachinesDir   = "Deseja usar a seguinte pasta Machines a partir de agora?";
     ls->errorStartEmuMachineNotFound     = "Não foi possível encontrar a configuração de máquina selecionada '%s'.";
     ls->errorStartEmuConfigInvalid       = "Não foi possível ler config.ini da configuração de máquina '%s'. O arquivo pode estar corrompido ou pertencer a uma versão incompatível.";
     ls->errorMissingFiles       = "Não foi possível carregar os seguintes arquivos:";
@@ -119,6 +121,8 @@ void langInitPortuguese(LanguageStrings* ls)
     ls->errorFlashNotKept       = "Ainda é possível iniciar, mas o que salvar não será mantido.";
     ls->errorFlashFixFile       = "Para resolver, apague ou mova o arquivo abaixo e inicie novamente.";
     ls->errorFlashFixInUse      = "Para resolver, feche o programa que está usando o arquivo abaixo e inicie novamente.";
+    ls->errorFlashUnwritable    = "Não foi possível gravar os dados salvos de %s.";
+    ls->errorFlashFixWritable   = "Para resolver, verifique se o arquivo abaixo pode ser gravado e inicie novamente.";
     ls->errorPortableReadonly   = "O dispositivo portátil é somente leitura";        
     ls->errorMidiOpenFailed     = "Não foi possível abrir o dispositivo MIDI '%s'. Pode estar em uso por outra aplicação.";
     ls->infoTitle               = "Info blueMSX+";
@@ -275,7 +279,7 @@ void langInitPortuguese(LanguageStrings* ls)
     ls->menuEthInterface        = "Ethernet"; 
     ls->menuEthAcceptOthers     = "Aceitar conexões de outros dispositivos";
 
-    ls->menuHelpHelp            = "Tópicos Ajuda";
+    ls->menuHelpHelp            = "Manual online";
     ls->menuHelpAbout           = "Sobre o blueMSX+";
 
     ls->menuFileCart            = "Cartucho Slot";
@@ -480,8 +484,7 @@ void langInitPortuguese(LanguageStrings* ls)
                                   "======\r\n\r\n"
                                   "Este software é provido 'como-está', sem Garantia expressa ou implicada."
                                   "Em Nenhuma circunstancia os autores serão responsaveis por qualquer "
-                                  "Problema ou DANO proveniente do uso deste software.\r\n\r\n"
-                                  "Visite www.bluemsx.com para mais detalhes.";
+                                  "Problema ou DANO proveniente do uso deste software.";
 
     ls->dlgSavePreview          = "Visualizar"; 
     ls->dlgSaveDate             = "Data:"; 

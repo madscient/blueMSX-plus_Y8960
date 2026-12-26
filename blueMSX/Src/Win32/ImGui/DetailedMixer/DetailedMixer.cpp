@@ -931,7 +931,7 @@ static void draw(ImGuiToolWindow* window, void*)
     Pen k;
     k.dl    = ImGui::GetWindowDrawList();
     k.dark  = imguiHostIsDark(window);
-    k.c     = soundColours(k.dark);
+    k.c     = soundColours(uiTokens());
     k.scale = ImGui::GetStyle().FontScaleDpi * SIZE;
     /* Over the whole window, its padding included. */
     ImGui::PushClipRect(a, b, false);

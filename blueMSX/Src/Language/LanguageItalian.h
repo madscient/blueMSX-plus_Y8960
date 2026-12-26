@@ -89,6 +89,7 @@ void langInitItalian(LanguageStrings* ls)
     ls->errorCartV9968WithV9990 = "La cartuccia V9968 non può essere inserita insieme a una GFX9000 o a una Video9000, perché entrambe prendono il controllo dello schermo. Rimuovi prima l'altra cartuccia.";
     ls->errorCartTwice          = "La cartuccia %s non può essere inserita in entrambi gli slot, perché entrambe userebbero le stesse porte di I/O. Rimuovi prima l'altra cartuccia.";
     ls->errorCartTwiceEthernet  = "La cartuccia %s non può essere inserita in entrambi gli slot, perché entrambe userebbero la stessa interfaccia di rete. Rimuovi prima l'altra cartuccia.";
+    ls->errorCartTwiceSaveFile  = "La cartuccia %s non può essere inserita in entrambi gli slot, perché entrambe userebbero lo stesso file di salvataggio. Rimuovi prima l'altra cartuccia.";
     ls->errorCartBuiltIn        = "Questa macchina ha %s integrato; non può essere inserito come cartuccia.";
     ls->errorCartBuiltInRemoved = "Questa macchina ha %s integrato; la cartuccia è stata rimossa.";
     ls->errorDirDiskTooLarge    = "%d file non entravano nel disco e sono stati esclusi.";
@@ -105,10 +106,11 @@ void langInitItalian(LanguageStrings* ls)
     ls->errorDirWriteHost       = "Non è stato possibile scrivere in questa cartella le modifiche fatte dall'MSX:\n%s\n\nLa cartella potrebbe essere di sola lettura o il disco potrebbe essere pieno.\n\nScartare le modifiche?";
     ls->infoDirWriteState       = "L'MSX sta funzionando da uno stato salvato. Le modifiche a questa cartella non verranno scritte finché l'MSX non sarà stato spento e riacceso.";
     ls->infoDirMemory           = "La memoria necessaria per conservare le modifiche alla cartella supera ora %d MB.";
-    ls->errorNoHelp                     = "Non trovo il file della guida in linea di blueMSX+.";
+    ls->errorNoHelp                     = "Impossibile aprire il manuale di blueMSX+.";
     ls->errorStartEmu                   = "Avvio dell'emulatore fallito!";
     ls->errorStartEmuNoMachine          = "Nessuna macchina MSX impostata per l'emulazione. Sceglietene una da Opzioni -> Emulazione -> Modello emulato.";
     ls->errorStartEmuMachinesDirMissing = "La cartella Machines non è stata trovata.";
+    ls->errorStartEmuUseOwnMachinesDir   = "Vuoi utilizzare d'ora in poi la seguente cartella Machines?";
     ls->errorStartEmuMachineNotFound    = "La configurazione di macchina selezionata '%s' non è stata trovata.";
     ls->errorStartEmuConfigInvalid      = "Impossibile leggere config.ini della configurazione di macchina '%s'. Il file potrebbe essere danneggiato o provenire da una versione incompatibile.";
     ls->errorMissingFiles               = "Non è stato possibile caricare i seguenti file:";
@@ -120,6 +122,8 @@ void langInitItalian(LanguageStrings* ls)
     ls->errorFlashNotKept               = "L'avvio è comunque possibile, ma i salvataggi non verranno conservati.";
     ls->errorFlashFixFile               = "Per risolvere, elimina o sposta il file qui sotto, poi riavvia.";
     ls->errorFlashFixInUse              = "Per risolvere, chiudi il programma che usa il file qui sotto, poi riavvia.";
+    ls->errorFlashUnwritable            = "Non è stato possibile scrivere il salvataggio di %s.";
+    ls->errorFlashFixWritable           = "Per risolvere, assicurati che il file qui sotto sia scrivibile, poi riavvia.";
     ls->errorPortableReadonly           = "Il dispositivo rimovibile è di sola lettura";
     ls->errorMidiOpenFailed             = "Impossibile aprire il dispositivo MIDI '%s'. Potrebbe essere usato da un'altra applicazione.";
     ls->infoTitle                       = "Info blueMSX+";
@@ -276,7 +280,7 @@ void langInitItalian(LanguageStrings* ls)
     ls->menuEthInterface                = "Interfaccia di rete";                                   
     ls->menuEthAcceptOthers             = "Accetta connessioni da altri dispositivi";
 
-    ls->menuHelpHelp                    = "Guida in linea...";
+    ls->menuHelpHelp                    = "Manuale online";
     ls->menuHelpAbout                   = "Informazioni su blueMSX+...";
 
     ls->menuFileCart                    = "Slot di espansione";
@@ -481,8 +485,7 @@ void langInitItalian(LanguageStrings* ls)
                                           "LICENZA\r\n=====\r\n\r\n"
                                           "Questo programma è fornito \"così com'è\", senza alcuna esplicita o implicita "
                                           "garanzia. In nessun caso l'autore potrà essere ritenuto responsabile per qualunque "
-                                          "danno derivante dall'uso di questo programma.\r\n\r\n"
-                                          "Visita il sito www.bluemsx.com per maggiori dettagli.";
+                                          "danno derivante dall'uso di questo programma.";
 
     ls->dlgSavePreview                  = "Visualizza anteprima";
     ls->dlgSaveDate                     = "Data:";

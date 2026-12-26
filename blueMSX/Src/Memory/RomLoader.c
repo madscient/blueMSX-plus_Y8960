@@ -71,13 +71,54 @@ UInt8* romLoad(const char *fileName, const char *fileInZipFile, int* size)
         return malloc(1);
     }
 
+    /* A file of 2 GB or more, or one too large to hold, is not loaded. */
+    buf = *size > 0 ? malloc(*size) : NULL;
+    if (buf == NULL) {
+        fclose(file);
+        *size = 0;
+        return NULL;
+    }
+
     fseek(file, 0, SEEK_SET);
 
-    buf = malloc(*size);
-    
     *size = (int)fread(buf, 1, *size, file);
     fclose(file);
 
+    return buf;
+}
+
+void romPathBeside(const char* image, int keepName, const char* tail, char* path, int size)
+{
+    const char* end = zipEntryLeaf(image);
+
+    if (keepName) {
+        const char* dot = strrchr(end, '.');
+
+        end = dot != NULL ? dot : end + strlen(end);
+    }
+    snprintf(path, size, "%.*s%s", (int)(end - image), image, tail);
+}
+
+UInt8* romLoadVoice(RomType device, const char* image, const char* entry, int* size)
+{
+    char path[512];
+    UInt8* buf = NULL;
+
+    if (entry != NULL && *entry != 0) {
+        romPathBeside(entry, 1, "_voice.rom", path, sizeof(path));
+        /* The one in the folder of the entry goes first, as another folder may have the same name. */
+        buf = zipLoadFile(image, path, size);
+        if (buf == NULL) {
+            buf = zipLoadFileByLeaf(image, zipEntryLeaf(path), size);
+        }
+    }
+    if (buf == NULL) {
+        romPathBeside(image, 1, "_voice.rom", path, sizeof(path));
+        buf = romLoad(path, NULL, size);
+    }
+    if (buf == NULL) {
+        boardReportDeviceFile(device, path, DEVICE_FILE_MISSING);
+    }
     return buf;
 }
 

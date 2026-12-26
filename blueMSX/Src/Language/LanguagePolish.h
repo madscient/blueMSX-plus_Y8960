@@ -88,6 +88,7 @@ void langInitPolish(LanguageStrings* ls)
     ls->errorCartV9968WithV9990 = "Kartridża V9968 nie można włożyć razem z GFX9000 ani Video9000, ponieważ oba przejmują obraz. Najpierw wyjmij drugi kartridż.";
     ls->errorCartTwice          = "Kartridża %s nie można włożyć do obu gniazd jednocześnie, ponieważ oba używałyby tych samych portów I/O. Najpierw wyjmij drugi kartridż.";
     ls->errorCartTwiceEthernet  = "Kartridża %s nie można włożyć do obu gniazd jednocześnie, ponieważ oba używałyby tego samego interfejsu Ethernet. Najpierw wyjmij drugi kartridż.";
+    ls->errorCartTwiceSaveFile  = "Kartridża %s nie można włożyć do obu gniazd jednocześnie, ponieważ oba używałyby tego samego pliku zapisu. Najpierw wyjmij drugi kartridż.";
     ls->errorCartBuiltIn        = "Ta maszyna ma wbudowany %s; nie można go włożyć jako kartridża.";
     ls->errorCartBuiltInRemoved = "Ta maszyna ma wbudowany %s; kartridż został wyjęty.";
     ls->errorDirDiskTooLarge    = "Liczba plików, które nie zmieściły się na dysku i zostały pominięte: %d.";
@@ -104,10 +105,11 @@ void langInitPolish(LanguageStrings* ls)
     ls->errorDirWriteHost       = "Zmian wprowadzonych przez MSX nie udało się zapisać w tym folderze:\n%s\n\nFolder może być tylko do odczytu albo dysk jest pełny.\n\nOdrzucić zmiany?";
     ls->infoDirWriteState       = "MSX działa z zapisanego stanu. Zmiany w tym folderze nie będą zapisywane, dopóki MSX nie zostanie wyłączony i włączony ponownie.";
     ls->infoDirMemory           = "Pamięć potrzebna na zmiany w folderze przekracza już %d MB.";
-    ls->errorNoHelp             = "Nie znaleziono pliku pomocy blueMSX+.";
+    ls->errorNoHelp             = "Nie można otworzyć instrukcji obsługi blueMSX+.";
     ls->errorStartEmu           = "Nie udało się uruchomić emulatora MSX.";
     ls->errorStartEmuNoMachine           = "Nie ustawiono maszyny MSX do emulacji. Wybierz jedną w Opcje -> Emulacja -> Typ MSX.";
     ls->errorStartEmuMachinesDirMissing  = "Nie znaleziono folderu Machines.";
+    ls->errorStartEmuUseOwnMachinesDir   = "Czy chcesz od teraz używać następującego folderu Machines?";
     ls->errorStartEmuMachineNotFound     = "Nie znaleziono wybranej konfiguracji maszyny '%s'.";
     ls->errorStartEmuConfigInvalid       = "Nie udało się odczytać pliku config.ini konfiguracji maszyny '%s'. Plik może być uszkodzony lub pochodzić z niekompatybilnej wersji.";
     ls->errorMissingFiles       = "Nie można wczytać następujących plików:";
@@ -119,6 +121,8 @@ void langInitPolish(LanguageStrings* ls)
     ls->errorFlashNotKept       = "Uruchomienie jest nadal możliwe, ale zapisy nie zostaną zachowane.";
     ls->errorFlashFixFile       = "Aby to naprawić, usuń lub przenieś poniższy plik, a następnie uruchom ponownie.";
     ls->errorFlashFixInUse      = "Aby to naprawić, zamknij program używający poniższego pliku, a następnie uruchom ponownie.";
+    ls->errorFlashUnwritable    = "Nie udało się zapisać danych dla %s.";
+    ls->errorFlashFixWritable   = "Aby to naprawić, upewnij się, że do poniższego pliku można zapisywać, a następnie uruchom ponownie.";
     ls->errorPortableReadonly   = "Urządzenie przenośne - tylko do odczytu";        
     ls->errorMidiOpenFailed     = "Nie udało się otworzyć urządzenia MIDI '%s'. Może używać go inna aplikacja.";
     ls->infoTitle               = "Informacje blueMSX+";
@@ -275,7 +279,7 @@ void langInitPolish(LanguageStrings* ls)
     ls->menuEthInterface        = "Ethernet Interface"; // New in 2.6
     ls->menuEthAcceptOthers     = "Akceptuj połączenia z innych urządzeń";
 
-    ls->menuHelpHelp            = "Tematy pomocy";
+    ls->menuHelpHelp            = "Instrukcja online";
     ls->menuHelpAbout           = "O blueMSX+...";
 
     ls->menuFileCart            = "Kartridż";
@@ -480,8 +484,7 @@ void langInitPolish(LanguageStrings* ls)
                                   "======\r\n\r\n"
                                   "This software is provided 'as-is', without any express or implied "
                                   "warranty. In no event will the author(s) be held liable for any damages "
-                                  "arising from the use of this software.\r\n\r\n"
-                                  "Visit www.bluemsx.com for more details.";
+                                  "arising from the use of this software.";
 
     ls->dlgSavePreview          = "Pokaż podgląd";
     ls->dlgSaveDate             = "Czas zapisu:";

@@ -667,6 +667,37 @@ int memFileSave(const char* zipName, const char* filename, int append, void* buf
 
 #endif
 
+/* Makes the named entry the current one; 0 when the zip has no such entry.
+** A * and an extension stand for the name of the zip itself, so zipName must
+** be a path then, not the data of a cached zip. */
+static int zipLocateEntry(unzFile zip, const char* zipName, const char* fileName)
+{
+    char name[256];
+    size_t zipLen = strlen(zipName);
+    size_t fileLen = strlen(fileName);
+
+    if (fileName[0] == '*') {
+        if (zipLen < 3 || zipLen >= sizeof(name) || fileLen < 4) {
+            return 0;
+        }
+        strcpy(name, zipName);
+        memcpy(name + zipLen - 3, fileName + fileLen - 3, 3);
+    }
+    else {
+        if (fileLen >= sizeof(name)) {
+            return 0;
+        }
+        strcpy(name, fileName);
+    }
+
+#ifdef __APPLE__
+    // Most OS X installs are on a case-insensitive FS
+    return unzLocateFile(zip, name, 2) == UNZ_OK;
+#else
+    return unzLocateFile(zip, name, 1) == UNZ_OK;
+#endif
+}
+
 /******************************************************************************
 *** Description
 ***     Load a file in a zip file into memory.
@@ -685,38 +716,18 @@ int memFileSave(const char* zipName, const char* filename, int append, void* buf
 void* _zipLoadFile(const char* zipName, const char* fileName, int* size, zlib_filefunc_def* filefunc)
 {
     void* buf;
-    char name[256];
     unzFile zip;
     unz_file_info info;
 
     *size = 0;
-
-    if (fileName[0] == '*') {
-        strcpy(name, zipName);
-        name[strlen(zipName) - 3] = fileName[strlen(fileName) - 3];
-        name[strlen(zipName) - 2] = fileName[strlen(fileName) - 2];
-        name[strlen(zipName) - 1] = fileName[strlen(fileName) - 1];
-    }
-    else {
-        strcpy(name, fileName);
-    }
 
     zip = unzOpen2(zipName, filefunc);
     if (!zip) {
         return NULL;
     }
 
-#ifdef __APPLE__
-    // Most OS X installs are on a case-insensitive FS
-    if (unzLocateFile(zip, name, 2) == UNZ_END_OF_LIST_OF_FILE) {
-#else
-    if (unzLocateFile(zip, name, 1) == UNZ_END_OF_LIST_OF_FILE) {
-#endif
+    if (!zipLocateEntry(zip, zipName, fileName) || unzOpenCurrentFile(zip) != UNZ_OK) {
         unzClose(zip);
-        return NULL;
-    }
-
-    if (unzOpenCurrentFile(zip) != UNZ_OK) {
         return NULL;
     }
 
@@ -738,6 +749,58 @@ void* _zipLoadFile(const char* zipName, const char* fileName, int* size, zlib_fi
     return buf;
 }
 
+
+const char* zipEntryLeaf(const char* entry)
+{
+    const char* leaf = entry;
+
+    for (; *entry != 0; entry++) {
+        if (*entry == '/' || *entry == '\\') {
+            leaf = entry + 1;
+        }
+    }
+    return leaf;
+}
+
+void* zipLoadFileByLeaf(const char* zipName, const char* leaf, int* size)
+{
+    char name[512];
+    unz_file_info info;
+    unzFile zip;
+    void* buf = NULL;
+    int found;
+
+    *size = 0;
+    zip = unzOpen(zipName);
+    if (zip == NULL) {
+        return NULL;
+    }
+    for (found = unzGoToFirstFile(zip); found == UNZ_OK; found = unzGoToNextFile(zip)) {
+        if (unzGetCurrentFileInfo(zip, &info, name, sizeof(name) - 1, NULL, 0, NULL, 0) != UNZ_OK) {
+            break;
+        }
+        name[sizeof(name) - 1] = 0;
+        if (unzStringFileNameCompare(zipEntryLeaf(name), leaf, 2) != 0) {
+            continue;
+        }
+        if (info.uncompressed_size > 0 && info.uncompressed_size <= 0x7fffffff && unzOpenCurrentFile(zip) == UNZ_OK) {
+            buf = malloc(info.uncompressed_size);
+            if (buf != NULL && unzReadCurrentFile(zip, buf, info.uncompressed_size) != (int)info.uncompressed_size) {
+                free(buf);
+                buf = NULL;
+            }
+            /* The checksum of the entry is checked here. */
+            if (unzCloseCurrentFile(zip) != UNZ_OK) {
+                free(buf);
+                buf = NULL;
+            }
+            *size = buf != NULL ? (int)info.uncompressed_size : 0;
+        }
+        break;
+    }
+    unzClose(zip);
+    return buf;
+}
 
 /******************************************************************************
 *** Description
@@ -887,42 +950,61 @@ int zipHasFileType(char* zipName, char* ext) {
 */
 int zipFileExists(const char* zipName, const char* fileName)
 {
-    char name[256];
     unzFile zip;
-
-    if (fileName[0] == '*') {
-        strcpy(name, zipName);
-        name[strlen(zipName) - 3] = fileName[strlen(fileName) - 3];
-        name[strlen(zipName) - 2] = fileName[strlen(fileName) - 2];
-        name[strlen(zipName) - 1] = fileName[strlen(fileName) - 1];
-    }
-    else {
-        strcpy(name, fileName);
-    }
+    int found;
 
     zip = unzOpen(zipName);
     if (!zip) {
         return 0;
     }
 
-#ifdef __APPLE__
-    // Most OS X installs are on a case-insensitive FS
-    if (unzLocateFile(zip, name, 2) == UNZ_END_OF_LIST_OF_FILE) {
-#else
-    if (unzLocateFile(zip, name, 1) == UNZ_END_OF_LIST_OF_FILE) {
-#endif
-        unzClose(zip);
+    found = zipLocateEntry(zip, zipName, fileName);
+    unzClose(zip);
+
+    return found;
+}
+
+/* Whether name is <x>_voice.rom of up to 16 kB in a zip that also has the ROM <x>: the voices
+** of that cartridge, not a cartridge. Moves the current entry. */
+static int zipEntryIsVoiceRom(unzFile zip, const char* name)
+{
+    static const char tail[] = "_voice.rom";
+    static const char* const exts[] = { ".rom", ".ri", ".mx1", ".mx2" };
+    const char* leaf = zipEntryLeaf(name);
+    int stem = (int)strlen(leaf) - (int)strlen(tail);
+    unz_file_info info;
+    int status;
+
+    if (stem <= 0 || unzStringFileNameCompare(leaf + stem, tail, 2) != 0) {
         return 0;
-    }else{
-        unzClose(zip);
-        return 1;
     }
+    if (unzLocateFile(zip, name, 1) != UNZ_OK ||
+        unzGetCurrentFileInfo(zip, &info, NULL, 0, NULL, 0, NULL, 0) != UNZ_OK || info.uncompressed_size > 0x4000) {
+        return 0;
+    }
+    for (status = unzGoToFirstFile(zip); status == UNZ_OK; status = unzGoToNextFile(zip)) {
+        char entry[256];
+        char rom[256];
+        int e;
+
+        if (unzGetCurrentFileInfo(zip, &info, entry, sizeof(entry), NULL, 0, NULL, 0) != UNZ_OK ||
+            info.size_filename >= sizeof(entry)) {
+            continue;
+        }
+        for (e = 0; e < (int)(sizeof(exts) / sizeof(exts[0])); e++) {
+            snprintf(rom, sizeof(rom), "%.*s%s", stem, leaf, exts[e]);
+            if (unzStringFileNameCompare(zipEntryLeaf(entry), rom, 2) == 0) {
+                return 1;
+            }
+        }
+    }
+    return 0;
 }
 
 /******************************************************************************
 *** Description
 ***     Creates a list of file names inside a zip that matches a given
-***     extension.
+***     extension. The voice ROM of another ROM in the zip is left out.
 ***
 *** Arguments
 ***     zipName     - Name of zip file
@@ -955,16 +1037,21 @@ char* zipGetFileList(const char* zipName, const char* ext, int* count) {
     toLower(extension);
 
     status = unzGoToFirstFile(zip);
-    unzGetCurrentFileInfo(zip,&info,tempName,256,NULL,0,NULL,0);
 
     while (status == UNZ_OK) {
         char tmp[256];
 
-        unzGetCurrentFileInfo(zip, &info, tempName, 256, NULL, 0, NULL, 0);
+        /* A name that does not fit is left without a terminator, and no entry
+        ** with such a name can be loaded. */
+        if (unzGetCurrentFileInfo(zip, &info, tempName, sizeof(tempName), NULL, 0, NULL, 0) == UNZ_OK &&
+            info.size_filename < sizeof(tempName)) {
+            strcpy(tmp, tempName);
+            toLower(tmp);
+        }
+        else {
+            tmp[0] = 0;
+        }
 
-        strcpy(tmp, tempName);
-
-        toLower(tmp);
         if (strstr(tmp, extension) != NULL) {
             int entryLen = (int)strlen(tempName) + 1;
             fileArray = realloc(fileArray, totalLen +  entryLen + 1);
@@ -976,6 +1063,32 @@ char* zipGetFileList(const char* zipName, const char* ext, int* count) {
         }
 
         status = unzGoToNextFile(zip);
+    }
+
+    if (strcmp(extension, ".rom") == 0) {
+        char* from = fileArray;
+        char* to = fileArray;
+        int left;
+
+        for (left = *count; left > 0; left--) {
+            int len = (int)strlen(from) + 1;
+
+            if (zipEntryIsVoiceRom(zip, from)) {
+                *count = *count - 1;
+            }
+            else {
+                memmove(to, from, len);
+                to += len;
+            }
+            from += len;
+        }
+        if (*count == 0) {
+            free(fileArray);
+            fileArray = NULL;
+        }
+        else {
+            *to = 0;
+        }
     }
 
     unzClose(zip);
@@ -991,8 +1104,8 @@ int zipResolveUtf8EntryName(const char* zipName, const char* utf8Name,
     ** in Emulator/Properties.h).  Local constant so this file does not
     ** depend on the Emulator headers. */
     enum { ZIPENTRY_MAX = 512 };
-    /* UTF-8 of CP932 expands at most ~1.5x bytes (2-byte CP932 -> 3-byte
-    ** UTF-8), so 4x is a safe upper bound on conversion growth. */
+    /* One byte of a stored name becomes at most 3 bytes of UTF-8
+    ** (half-width katakana, for example), so 4x always holds the name. */
     enum { ZIPENTRY_UTF8_MAX = ZIPENTRY_MAX * 4 };
 
     unzFile zip;
@@ -1029,11 +1142,6 @@ int zipResolveUtf8EntryName(const char* zipName, const char* utf8Name,
             tempName[info.size_filename] = 0;
 
             AnyToUtf8(tempName, entryUtf8, sizeof(entryUtf8));
-            /* If AnyToUtf8 truncated to fill the buffer, the comparison
-            ** below would be against a partial string -- skip. */
-            if (entryUtf8[sizeof(entryUtf8) - 1] != 0) {
-                continue;
-            }
             if (strcmp(entryUtf8, utf8Name) != 0) {
                 continue;
             }

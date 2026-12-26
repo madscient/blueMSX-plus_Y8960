@@ -88,6 +88,7 @@ void langInitChineseSimplified(LanguageStrings* ls)
     ls->errorCartV9968WithV9990 = "V9968 卡带无法与 GFX9000 或 Video9000 同时插入，因为两者都会接管画面。请先取出另一个卡带。";
     ls->errorCartTwice          = "%s 卡带无法同时插入两个插槽，因为两者会使用相同的 I/O 端口。请先取出另一个卡带。";
     ls->errorCartTwiceEthernet  = "%s 卡带无法同时插入两个插槽，因为两者会使用同一个以太网接口。请先取出另一个卡带。";
+    ls->errorCartTwiceSaveFile  = "%s 卡带无法同时插入两个插槽，因为两者会使用同一个存档文件。请先取出另一个卡带。";
     ls->errorCartBuiltIn        = "此机型已内置 %s，因此无法作为卡带插入。";
     ls->errorCartBuiltInRemoved = "此机型已内置 %s，因此已移除该卡带。";
     ls->errorDirDiskTooLarge    = "%d 个文件无法放入磁盘，已被排除。";
@@ -104,10 +105,11 @@ void langInitChineseSimplified(LanguageStrings* ls)
     ls->errorDirWriteHost       = "无法将 MSX 所做的更改写入此目录:\n%s\n\n目录可能是只读的，或者磁盘空间不足。\n\n要放弃这些更改吗？";
     ls->infoDirWriteState       = "MSX 正从已保存的状态运行。在关闭并重新打开 MSX 电源之前，对此目录的更改不会写回。";
     ls->infoDirMemory           = "保存对目录的更改所需的内存已超过 %d MB。";
-    ls->errorNoHelp             = "无法找到 blueMSX+ 帮助文件。";
+    ls->errorNoHelp             = "无法打开 blueMSX+ 手册。";
     ls->errorStartEmu           = "无法启动 MSX 模拟器。";
     ls->errorStartEmuNoMachine           = "尚未设置用于模拟的 MSX 机器。请在 选项 -> 模拟 -> MSX 机型 中选择一个。";
     ls->errorStartEmuMachinesDirMissing  = "找不到 Machines 文件夹。";
+    ls->errorStartEmuUseOwnMachinesDir   = "今后是否使用以下 Machines 文件夹？";
     ls->errorStartEmuMachineNotFound     = "找不到所选的机器配置 '%s'。";
     ls->errorStartEmuConfigInvalid       = "无法读取机器配置 '%s' 的 config.ini。该文件可能已损坏，或来自不兼容的版本。";
     ls->errorMissingFiles       = "无法加载以下文件：";
@@ -119,6 +121,8 @@ void langInitChineseSimplified(LanguageStrings* ls)
     ls->errorFlashNotKept       = "仍可以启动，但之后保存的内容不会保留。";
     ls->errorFlashFixFile       = "要解决此问题，请删除或移走下面的文件，然后重新启动。";
     ls->errorFlashFixInUse      = "要解决此问题，请关闭正在使用下面文件的程序，然后重新启动。";
+    ls->errorFlashUnwritable    = "无法写入“%s”的存档。";
+    ls->errorFlashFixWritable   = "要解决此问题，请确保下面的文件可以写入，然后重新启动。";
     ls->errorPortableReadonly   = "便携设备为只读";        
     ls->errorMidiOpenFailed     = "无法打开 MIDI 设备 '%s'。可能有其他应用程序正在使用它。";
     ls->infoTitle               = "blueMSX+ 信息";
@@ -275,7 +279,7 @@ void langInitChineseSimplified(LanguageStrings* ls)
     ls->menuEthInterface        = "Ethernet"; 
     ls->menuEthAcceptOthers     = "接受来自其他设备的连接";
 
-    ls->menuHelpHelp            = "帮助主题";
+    ls->menuHelpHelp            = "在线手册";
     ls->menuHelpAbout           = "关于 blueMSX+";
 
     ls->menuFileCart            = "卡带插槽";
@@ -480,8 +484,7 @@ void langInitChineseSimplified(LanguageStrings* ls)
                                   "======\r\n\r\n"
                                   "本软件是根据目前状况而发布的，没有任何明确或默许的授权。 "
                                   "在任何情况下，使用本软件所造成的后果需由用户自己承担， "
-                                  "作者将不承担任何责任。\r\n\r\n"
-                                  "更多详情请登陆: www.bluemsx.com ";
+                                  "作者将不承担任何责任。";
 
     ls->dlgSavePreview          = "显示预览";
     ls->dlgSaveDate             = "保存时间:";

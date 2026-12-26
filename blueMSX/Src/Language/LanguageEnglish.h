@@ -87,6 +87,7 @@ void langInitEnglish(LanguageStrings* ls)
     ls->errorUnknownFileType    = "Cannot open the file: its type is unknown.";
     ls->errorCartV9968WithV9990 = "The V9968 cartridge cannot be inserted together with a GFX9000 or a Video9000, as both take over the screen. Remove the other cartridge first.";
     ls->errorCartTwice          = "The %s cartridge cannot be inserted in both slots, as both would use the same I/O ports. Remove the other cartridge first.";
+    ls->errorCartTwiceSaveFile  = "The %s cartridge cannot be inserted in both slots, as both would use the same save file. Remove the other cartridge first.";
     ls->errorCartTwiceEthernet  = "The %s cartridge cannot be inserted in both slots, as both would use the same Ethernet interface. Remove the other cartridge first.";
     ls->errorCartBuiltIn        = "This machine has %s built in, so it cannot be inserted as a cartridge.";
     ls->errorCartBuiltInRemoved = "This machine has %s built in, so the cartridge was removed.";
@@ -104,10 +105,11 @@ void langInitEnglish(LanguageStrings* ls)
     ls->errorDirWriteHost       = "The changes the MSX made could not be written to this directory:\n%s\n\nThe directory may be read-only, or the disk may be full.\n\nDiscard the changes?";
     ls->infoDirWriteState       = "The MSX is running from a saved state. Changes to this directory will not be written back until the MSX has been powered off and on again.";
     ls->infoDirMemory           = "The memory needed to hold the changes to the directory now exceeds %d MB.";
-    ls->errorNoHelp             = "Could not locate the blueMSX+ help file.";
+    ls->errorNoHelp             = "Could not open the blueMSX+ manual.";
     ls->errorStartEmu           = "Failed to Start MSX emulator.";
     ls->errorStartEmuNoMachine           = "No machine has been set for emulation. Pick one from Options -> Emulation -> MSX machine.";
     ls->errorStartEmuMachinesDirMissing  = "The Machines folder could not be found.";
+    ls->errorStartEmuUseOwnMachinesDir   = "Do you want to use the following Machines folder from now on?";
     ls->errorStartEmuMachineNotFound     = "The selected machine configuration '%s' could not be found.";
     ls->errorStartEmuConfigInvalid       = "Could not read config.ini for machine configuration '%s'. The file may be corrupted or from an incompatible version.";
     ls->errorMissingFiles       = "The following files could not be loaded:";
@@ -119,6 +121,8 @@ void langInitEnglish(LanguageStrings* ls)
     ls->errorFlashNotKept       = "It will still start, but saves will not be kept.";
     ls->errorFlashFixFile       = "To fix this, delete or move the file below, then start again.";
     ls->errorFlashFixInUse      = "To fix this, close the program using the file below, then start again.";
+    ls->errorFlashUnwritable    = "The save data for %s could not be written.";
+    ls->errorFlashFixWritable   = "To fix this, make sure the file below can be written, then start again.";
     ls->errorPortableReadonly   = "Portable device is readonly";
     ls->errorMidiOpenFailed     = "Failed to open MIDI device '%s'. It may be in use by another application.";
     ls->infoTitle                  = "blueMSX+ Info";
@@ -275,7 +279,7 @@ void langInitEnglish(LanguageStrings* ls)
     ls->menuEthInterface        = "Ethernet Interface"; 
     ls->menuEthAcceptOthers     = "Accept Connections from Other Devices";
 
-    ls->menuHelpHelp            = "Help Topics";
+    ls->menuHelpHelp            = "Online Manual";
     ls->menuHelpAbout           = "About blueMSX+";
 
     ls->menuFileCart            = "Cartridge Slot";
@@ -936,7 +940,7 @@ void langInitEnglish(LanguageStrings* ls)
     ls->shortcutShowMixer       = "Show Sound Mixer";
     ls->shortcutShowDebugger    = "Show Debugger";
     ls->shortcutShowTrainer     = "Show Trainer";
-    ls->shortcutShowHelp        = "Show Help Dialog";
+    ls->shortcutShowHelp        = "Show Online Manual";
     ls->shortcutShowAbout       = "Show About Dialog";    
     ls->shortcutShowFiles       = "Show Files Properties";
     ls->shortcutToggleSpriteEnable = "Show/Hide Sprites";

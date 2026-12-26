@@ -1173,9 +1173,7 @@ static int checkZipEntry(char* cmdLine, const char* name, const char* entry,
     if (!isFileExtension((char*)fileName, ".zip")) {
         return argError(option, "only applies to a zip file:", fileName);
     }
-    /* A * followed by a three character extension stands for the name of the
-    ** zip itself, so a shorter entry would index before the start of it. */
-    if ((entry[0] == '*' && strlen(entry) < 4) || !zipFileExists(fileName, entry)) {
+    if (!zipFileExists(fileName, entry)) {
         return argError(option, "no such entry in the zip:", entry);
     }
 
@@ -1388,7 +1386,13 @@ static int emuStartWithArguments(Properties* properties, char* commandLine, char
             if (argument == NULL) return argError(option, "needs a file name", NULL);
             trimDirPath(argument);
             dirP = isDirPath(argument);
-            if (dirP && !makeFullDirPath(argument)) return argError(option, "cannot read the directory:", argument);
+            if (dirP) {
+                if (!makeFullDirPath(argument)) return argError(option, "cannot read the directory:", argument);
+            }
+            /* /ide1primary and /ide1secondary start without the check, for old scripts. */
+            else if (emuArgMatches(option, "hd1") && !archFileExists(argument)) {
+                return argError(option, "no such file or directory:", argument);
+            }
             copyArg(hd1, sizeof(hd1), argument);
             startEmu = 1;
             continue;
@@ -1398,7 +1402,12 @@ static int emuStartWithArguments(Properties* properties, char* commandLine, char
             if (argument == NULL) return argError(option, "needs a file name", NULL);
             trimDirPath(argument);
             dirS = isDirPath(argument);
-            if (dirS && !makeFullDirPath(argument)) return argError(option, "cannot read the directory:", argument);
+            if (dirS) {
+                if (!makeFullDirPath(argument)) return argError(option, "cannot read the directory:", argument);
+            }
+            else if (emuArgMatches(option, "hd2") && !archFileExists(argument)) {
+                return argError(option, "no such file or directory:", argument);
+            }
             copyArg(hd2, sizeof(hd2), argument);
             startEmu = 1;
             continue;
@@ -1481,6 +1490,9 @@ static int emuStartWithArguments(Properties* properties, char* commandLine, char
             if (!machineIsValid(machineName, 1)) {
                 if (machineIsValid(machineName, 0)) {
                     return argError(option, "rom files are not installed for:", machineName);
+                }
+                if (machineDiagnose(machineName) == MACHINE_LOAD_MACHINES_DIR_MISSING) {
+                    return argError(option, "the Machines folder was not found:", machineGetDirectory());
                 }
                 return argError(option, "unknown machine:", machineName);
             }
@@ -1580,8 +1592,10 @@ static int emuStartWithArguments(Properties* properties, char* commandLine, char
 
     {
         const char* machine = strlen(machineName) ? machineName : properties->emulation.machineName;
-        CartTwin twin1 = romTypeListCartTwin(romType1, specialType1 != ROM_UNKNOWN, romType2, machine);
-        CartTwin twin2 = romTypeListCartTwin(romType2, specialType2 != ROM_UNKNOWN, romType1, machine);
+        CartTwin twin1 = romTypeListCartTwin(romType1, specialType1 != ROM_UNKNOWN, romType2,
+                                             specialType2 != ROM_UNKNOWN, machine);
+        CartTwin twin2 = romTypeListCartTwin(romType2, specialType2 != ROM_UNKNOWN, romType1,
+                                             specialType1 != ROM_UNKNOWN, machine);
         if (twin1 != CART_TWIN_NONE || twin2 != CART_TWIN_NONE) {
             CartTwin twin = twin1 != CART_TWIN_NONE ? twin1 : twin2;
             char text[1024];

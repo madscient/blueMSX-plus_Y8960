@@ -88,6 +88,7 @@ void langInitSwedish(LanguageStrings* ls)
     ls->errorCartV9968WithV9990 = "V9968-kassetten kan inte sättas i samtidigt som en GFX9000 eller Video9000, eftersom båda tar över bilden. Ta först ur den andra kassetten.";
     ls->errorCartTwice          = "%s-kassetten kan inte sättas i båda platserna samtidigt, eftersom båda skulle använda samma I/O-portar. Ta först ur den andra kassetten.";
     ls->errorCartTwiceEthernet  = "%s-kassetten kan inte sättas i båda platserna samtidigt, eftersom båda skulle använda samma nätverksanslutning. Ta först ur den andra kassetten.";
+    ls->errorCartTwiceSaveFile  = "%s-kassetten kan inte sättas i båda platserna samtidigt, eftersom båda skulle använda samma sparfil. Ta först ur den andra kassetten.";
     ls->errorCartBuiltIn        = "Den här maskinen har %s inbyggd; den kan inte sättas in som kassett.";
     ls->errorCartBuiltInRemoved = "Den här maskinen har %s inbyggd; kassetten togs bort.";
     ls->errorDirDiskTooLarge    = "%d fil(er) fick inte plats på disken och utelämnades.";
@@ -104,10 +105,11 @@ void langInitSwedish(LanguageStrings* ls)
     ls->errorDirWriteHost       = "De ändringar MSX har gjort kunde inte skrivas till den här mappen:\n%s\n\nMappen kan vara skrivskyddad eller disken full.\n\nVill du förkasta ändringarna?";
     ls->infoDirWriteState       = "MSX körs från ett sparat tillstånd. Ändringar i den här mappen skrivs inte tillbaka förrän MSX har stängts av och slagits på igen.";
     ls->infoDirMemory           = "Minnet som krävs för ändringarna i mappen överstiger nu %d MB.";
-    ls->errorNoHelp             = "Kunde inte hitta hjälpfilen.";
+    ls->errorNoHelp             = "Kunde inte öppna blueMSX+-handboken.";
     ls->errorStartEmu           = "Misslyckades att starta emulatorn.";
     ls->errorStartEmuNoMachine           = "Ingen MSX-maskin är inställd för emulering. Välj en under Egenskaper -> Emulering -> MSX familj.";
     ls->errorStartEmuMachinesDirMissing  = "Mappen Machines hittades inte.";
+    ls->errorStartEmuUseOwnMachinesDir   = "Vill du använda följande Machines-mapp från och med nu?";
     ls->errorStartEmuMachineNotFound     = "Den valda maskinkonfigurationen '%s' hittades inte.";
     ls->errorStartEmuConfigInvalid       = "Det gick inte att läsa config.ini för maskinkonfigurationen '%s'. Filen kan vara skadad eller från en inkompatibel version.";
     ls->errorMissingFiles       = "Följande filer kunde inte laddas:";
@@ -119,6 +121,8 @@ void langInitSwedish(LanguageStrings* ls)
     ls->errorFlashNotKept       = "Det går ändå att starta, men det du sparar behålls inte.";
     ls->errorFlashFixFile       = "Ta bort eller flytta filen nedan och starta om för att åtgärda detta.";
     ls->errorFlashFixInUse      = "Stäng programmet som använder filen nedan och starta om för att åtgärda detta.";
+    ls->errorFlashUnwritable    = "Sparade data för %s kunde inte skrivas.";
+    ls->errorFlashFixWritable   = "Se till att filen nedan går att skriva till och starta om för att åtgärda detta.";
     ls->errorPortableReadonly   = "Flyttbar enhet är inte skrivbar";
     ls->errorMidiOpenFailed     = "Det gick inte att öppna MIDI-enheten '%s'. Kan användas av annan applikation.";
     ls->infoTitle               = "blueMSX+ Info";
@@ -275,7 +279,7 @@ void langInitSwedish(LanguageStrings* ls)
     ls->menuEthInterface        = "Nätverksanslutning"; 
     ls->menuEthAcceptOthers     = "Acceptera anslutningar från andra enheter";
 
-    ls->menuHelpHelp            = "Hjälp";
+    ls->menuHelpHelp            = "Handbok online";
     ls->menuHelpAbout           = "Om blueMSX+";
 
     ls->menuFileCart            = "Cartridge slot";
@@ -481,8 +485,7 @@ void langInitSwedish(LanguageStrings* ls)
                                   "=====\r\n\r\n"
                                   "Denna programvara är erbjuden 'som den är', utan någon explicit eller "
                                   "implicit garanti. Inte av någon händelse kommer författaren/na att hållas "
-                                  "ansvariga för några skador orsakade av detta program.\r\n\r\n"
-                                  "Besök www.bluemsx.com for mer information.";
+                                  "ansvariga för några skador orsakade av detta program.";
 
     ls->dlgSavePreview          = "Förvisning";
     ls->dlgSaveDate             = "Tid Sparad:";

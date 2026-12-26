@@ -89,6 +89,7 @@ void langInitJapanese(LanguageStrings* ls)
     ls->errorUnknownFileType    = "ファイルを開けません。ファイルの種類が不明です。";
     ls->errorCartV9968WithV9990 = "V9968 カートリッジと GFX9000・Video9000 は、どちらも画面を切り換えるため同時には挿せません。先にもう一方のカートリッジを取り出してください。";
     ls->errorCartTwice          = "%s カートリッジは、どちらも同じ I/O ポートを使うため 2 本同時には挿せません。先にもう一方のカートリッジを取り出してください。";
+    ls->errorCartTwiceSaveFile  = "%s カートリッジは、どちらも同じセーブファイルを使うため 2 本同時には挿せません。先にもう一方のカートリッジを取り出してください。";
     ls->errorCartTwiceEthernet  = "%s カートリッジは、どちらも同じイーサネット インターフェースを使うため 2 本同時には挿せません。先にもう一方のカートリッジを取り出してください。";
     ls->errorCartBuiltIn        = "この機種は %s を内蔵しているため、カートリッジとしては挿入できません。";
     ls->errorCartBuiltInRemoved = "この機種は %s を内蔵しているため、カートリッジを取り外しました。";
@@ -106,10 +107,11 @@ void langInitJapanese(LanguageStrings* ls)
     ls->errorDirWriteHost       = "MSX での変更をこのディレクトリへ書き込めませんでした:\n%s\n\nディレクトリが読み取り専用か、ディスクの空きが不足している可能性があります。\n\n変更を破棄しますか？";
     ls->infoDirWriteState       = "MSX は保存したステートから動作しています。MSX の電源を入れ直すまで、このディレクトリへの変更は反映されません。";
     ls->infoDirMemory           = "ディレクトリへの変更の保持に必要なメモリが %d MB を超えました。";
-    ls->errorNoHelp             = "blueMSX+ のヘルプファイルが見つかりません。";
+    ls->errorNoHelp             = "blueMSX+ のマニュアルを開けませんでした。";
     ls->errorStartEmu           = "blueMSX+ の開始に失敗しました。";
     ls->errorStartEmuNoMachine           = "エミュレートするマシンが設定されていません。 オプション → エミュレーション → マシン構成 から選択してください。";
     ls->errorStartEmuMachinesDirMissing  = "Machines フォルダが見つかりません。";
+    ls->errorStartEmuUseOwnMachinesDir   = "今後は次の Machines フォルダを使用しますか?";
     ls->errorStartEmuMachineNotFound     = "選択されたマシン構成 '%s' が見つかりません。";
     ls->errorStartEmuConfigInvalid       = "マシン構成 '%s' の config.ini を読み込めませんでした。ファイルが破損しているか、非互換のバージョンの可能性があります。";
     ls->errorMissingFiles       = "以下のファイルが読み込めませんでした:";
@@ -121,6 +123,8 @@ void langInitJapanese(LanguageStrings* ls)
     ls->errorFlashNotKept       = "このまま起動はできますが、セーブしても保存されません。";
     ls->errorFlashFixFile       = "解決するには、以下のファイルを削除または退避してから、起動しなおしてください。";
     ls->errorFlashFixInUse      = "解決するには、以下のファイルを使っているプログラムを閉じてから、起動しなおしてください。";
+    ls->errorFlashUnwritable    = "「%s」のセーブデータを書き込めませんでした。";
+    ls->errorFlashFixWritable   = "解決するには、以下のファイルに書き込めるようにしてから、起動しなおしてください。";
     ls->errorPortableReadonly   = "ポータブルデバイスは読込専用です。";
     ls->errorMidiOpenFailed     = "MIDI デバイス '%s' の open に失敗しました。他のアプリケーションが使用中の可能性があります。";
     ls->infoTitle                  = "blueMSX+ 情報";
@@ -277,7 +281,7 @@ void langInitJapanese(LanguageStrings* ls)
     ls->menuEthInterface        = "イーサネット インターフェース"; 
     ls->menuEthAcceptOthers     = "他の機器からの接続を受け付ける";
 
-    ls->menuHelpHelp            = "ヘルプ目次";
+    ls->menuHelpHelp            = "オンラインマニュアル";
     ls->menuHelpAbout           = "blueMSX+ について";
 
     ls->menuFileCart            = "ROMスロット";
@@ -938,7 +942,7 @@ void langInitJapanese(LanguageStrings* ls)
     ls->shortcutShowMixer       = "ミキサーの表示"; 
 	ls->shortcutShowDebugger    = "デバッガ表示";
     ls->shortcutShowTrainer     = "トレーナー表示";
-    ls->shortcutShowHelp        = "ヘルプダイアログの表示";
+    ls->shortcutShowHelp        = "オンラインマニュアルの表示";
     ls->shortcutShowAbout       = "blueMSX+ についての表示";
     ls->shortcutShowFiles       = "ファイルダイアログを表示";
     ls->shortcutToggleSpriteEnable = "スプライトの表示/非表示";

@@ -88,6 +88,7 @@ void langInitDutch(LanguageStrings* ls)
     ls->errorCartV9968WithV9990 = "De V9968-cartridge kan niet samen met een GFX9000 of Video9000 worden ingevoerd, omdat beide het beeld overnemen. Verwijder eerst de andere cartridge.";
     ls->errorCartTwice          = "De %s-cartridge kan niet in beide slots tegelijk worden ingevoerd, omdat beide dezelfde I/O-poorten zouden gebruiken. Verwijder eerst de andere cartridge.";
     ls->errorCartTwiceEthernet  = "De %s-cartridge kan niet in beide slots tegelijk worden ingevoerd, omdat beide dezelfde Ethernet-koppeling zouden gebruiken. Verwijder eerst de andere cartridge.";
+    ls->errorCartTwiceSaveFile  = "De %s-cartridge kan niet in beide slots tegelijk worden ingevoerd, omdat beide hetzelfde opslagbestand zouden gebruiken. Verwijder eerst de andere cartridge.";
     ls->errorCartBuiltIn        = "Deze machine heeft %s ingebouwd; het kan niet als cartridge worden geplaatst.";
     ls->errorCartBuiltInRemoved = "Deze machine heeft %s ingebouwd; de cartridge is verwijderd.";
     ls->errorDirDiskTooLarge    = "%d bestand(en) pasten niet op de schijf en zijn weggelaten.";
@@ -104,10 +105,11 @@ void langInitDutch(LanguageStrings* ls)
     ls->errorDirWriteHost       = "De wijzigingen van de MSX konden niet naar deze map worden geschreven:\n%s\n\nDe map is mogelijk alleen-lezen of de schijf is vol.\n\nDe wijzigingen verwerpen?";
     ls->infoDirWriteState       = "De MSX draait vanuit een opgeslagen status. Wijzigingen in deze map worden pas teruggeschreven nadat de MSX is uit- en weer ingeschakeld.";
     ls->infoDirMemory           = "Het geheugen voor de wijzigingen in de map is nu meer dan %d MB.";
-    ls->errorNoHelp             = "Het blueMSX+ helpbestand is niet gevonden.";
+    ls->errorNoHelp             = "De handleiding van blueMSX+ kon niet worden geopend.";
     ls->errorStartEmu           = "Het is niet gelukt om de MSX emulator te starten.";
     ls->errorStartEmuNoMachine           = "Er is geen MSX-machine ingesteld voor emulatie. Kies er een bij Opties -> Emulatie -> MSX-familie.";
     ls->errorStartEmuMachinesDirMissing  = "De map Machines is niet gevonden.";
+    ls->errorStartEmuUseOwnMachinesDir   = "Wilt u voortaan de volgende map Machines gebruiken?";
     ls->errorStartEmuMachineNotFound     = "De geselecteerde machineconfiguratie '%s' is niet gevonden.";
     ls->errorStartEmuConfigInvalid       = "Kon config.ini van machineconfiguratie '%s' niet lezen. Het bestand is mogelijk beschadigd of afkomstig uit een niet-compatibele versie.";
     ls->errorMissingFiles       = "De volgende bestanden konden niet worden geladen:";
@@ -119,6 +121,8 @@ void langInitDutch(LanguageStrings* ls)
     ls->errorFlashNotKept       = "Het start wel, maar wat je opslaat blijft niet bewaard.";
     ls->errorFlashFixFile       = "Verwijder of verplaats het onderstaande bestand en start opnieuw om dit op te lossen.";
     ls->errorFlashFixInUse      = "Sluit het programma dat het onderstaande bestand gebruikt en start opnieuw om dit op te lossen.";
+    ls->errorFlashUnwritable    = "De opgeslagen gegevens van %s konden niet worden geschreven.";
+    ls->errorFlashFixWritable   = "Zorg dat er naar het onderstaande bestand kan worden geschreven en start opnieuw om dit op te lossen.";
     ls->errorPortableReadonly   = "Het draagbare apparaat is Alleen-Lezen";
     ls->errorMidiOpenFailed     = "Kon MIDI-apparaat '%s' niet openen. Mogelijk in gebruik door andere toepassing.";
     ls->infoTitle               = "blueMSX+ Info";
@@ -275,7 +279,7 @@ void langInitDutch(LanguageStrings* ls)
     ls->menuEthInterface        = "Ethernet koppeling";
     ls->menuEthAcceptOthers     = "Verbindingen van andere apparaten accepteren";
 
-    ls->menuHelpHelp            = "Help";
+    ls->menuHelpHelp            = "Online handleiding";
     ls->menuHelpAbout           = "Over blueMSX+";
 
     ls->menuFileCart            = "Cartridgeslot";
@@ -480,8 +484,7 @@ void langInitDutch(LanguageStrings* ls)
                                   "======\r\n\r\n"
                                   "Deze software wordt gegeven 'as-is', zonder enige vorm van garantie. "
                                   "De auteur(s) is/zijn niet verantwoordelijk voor elke vorm van schade "
-                                  "die onstaat door het gebruik van deze software.\r\n\r\n"
-                                  "Bezoek www.bluemsx.com voor meer details.";
+                                  "die onstaat door het gebruik van deze software.";
 
     ls->dlgSavePreview          = "Voorbeeld weergeven";
     ls->dlgSaveDate             = "Opgeslagen op:";

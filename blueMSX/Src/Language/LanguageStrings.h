@@ -87,6 +87,7 @@ typedef struct {
     char* errorCartV9968WithV9990;
     char* errorCartTwice;
     char* errorCartTwiceEthernet;
+    char* errorCartTwiceSaveFile;
     char* errorCartBuiltIn;               /* %s = chip name */
     char* errorCartBuiltInRemoved;        /* %s = chip name */
     char* errorDirDiskTooLarge;
@@ -108,6 +109,7 @@ typedef struct {
     /* Machine-load failure details shown as the body of errorStartEmu. */
     char* errorStartEmuNoMachine;         /* no machine selected */
     char* errorStartEmuMachinesDirMissing;/* Machines/ absent */
+    char* errorStartEmuUseOwnMachinesDir;/* asks to use the one beside the program */
     char* errorStartEmuMachineNotFound;   /* %s = machine name */
     char* errorStartEmuConfigInvalid;     /* %s = machine name */
     char* errorMissingFiles;
@@ -120,6 +122,8 @@ typedef struct {
     char* errorFlashNotKept;
     char* errorFlashFixFile;              /* after Invalid or SramSize */
     char* errorFlashFixInUse;             /* after Unreadable */
+    char* errorFlashUnwritable;           /* %s = software name */
+    char* errorFlashFixWritable;          /* after Unwritable */
     char* errorPortableReadonly;
     char* errorMidiOpenFailed;            /* %s = device name */
     char* infoColorDepth;

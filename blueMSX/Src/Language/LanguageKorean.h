@@ -88,6 +88,7 @@ void langInitKorean(LanguageStrings* ls)
     ls->errorCartV9968WithV9990 = "V9968 카트리지는 GFX9000 또는 Video9000과 함께 꽂을 수 없습니다. 둘 다 화면을 전환하기 때문입니다. 먼저 다른 카트리지를 빼세요.";
     ls->errorCartTwice          = "%s 카트리지는 두 슬롯에 동시에 꽂을 수 없습니다. 둘 다 같은 I/O 포트를 사용하기 때문입니다. 먼저 다른 카트리지를 빼세요.";
     ls->errorCartTwiceEthernet  = "%s 카트리지는 두 슬롯에 동시에 꽂을 수 없습니다. 둘 다 같은 이더넷 인터페이스를 사용하기 때문입니다. 먼저 다른 카트리지를 빼세요.";
+    ls->errorCartTwiceSaveFile  = "%s 카트리지는 두 슬롯에 동시에 꽂을 수 없습니다. 둘 다 같은 세이브 파일을 사용하기 때문입니다. 먼저 다른 카트리지를 빼세요.";
     ls->errorCartBuiltIn        = "이 기종에는 %s이(가) 내장되어 있어 카트리지로 삽입할 수 없습니다.";
     ls->errorCartBuiltInRemoved = "이 기종에는 %s이(가) 내장되어 있어 카트리지를 제거했습니다.";
     ls->errorDirDiskTooLarge    = "%d개의 파일이 디스크에 들어가지 않아 제외되었습니다.";
@@ -104,10 +105,11 @@ void langInitKorean(LanguageStrings* ls)
     ls->errorDirWriteHost       = "MSX의 변경 내용을 이 디렉토리에 기록할 수 없습니다:\n%s\n\n디렉토리가 읽기 전용이거나 디스크 공간이 부족할 수 있습니다.\n\n변경 내용을 버리시겠습니까?";
     ls->infoDirWriteState       = "MSX가 저장된 상태에서 실행 중입니다. MSX 전원을 껐다 다시 켤 때까지 이 디렉토리의 변경 내용은 기록되지 않습니다.";
     ls->infoDirMemory           = "디렉토리 변경 내용을 보관하는 데 필요한 메모리가 %d MB를 넘었습니다.";
-    ls->errorNoHelp             = "blueMSX+ 도움말을 찾을 수 없습니다.";
+    ls->errorNoHelp             = "blueMSX+ 설명서를 열 수 없습니다.";
     ls->errorStartEmu           = "MSX 에뮬레이터를 시작할 수 없습니다.";
     ls->errorStartEmuNoMachine           = "에뮬레이션에 사용할 MSX 머신이 설정되지 않았습니다. 옵션 -> 에뮬레이션 -> MSX 머신 에서 선택하세요.";
     ls->errorStartEmuMachinesDirMissing  = "Machines 폴더를 찾을 수 없습니다.";
+    ls->errorStartEmuUseOwnMachinesDir   = "앞으로 다음 Machines 폴더를 사용하시겠습니까?";
     ls->errorStartEmuMachineNotFound     = "선택한 머신 구성 '%s'을(를) 찾을 수 없습니다.";
     ls->errorStartEmuConfigInvalid       = "머신 구성 '%s'의 config.ini를 읽을 수 없습니다. 파일이 손상되었거나 호환되지 않는 버전에서 온 것일 수 있습니다.";
     ls->errorMissingFiles       = "다음 파일을 로드할 수 없습니다:";
@@ -119,6 +121,8 @@ void langInitKorean(LanguageStrings* ls)
     ls->errorFlashNotKept       = "이대로 시작할 수는 있지만 저장해도 남지 않습니다.";
     ls->errorFlashFixFile       = "해결하려면 아래 파일을 삭제하거나 옮긴 뒤 다시 시작하십시오.";
     ls->errorFlashFixInUse      = "해결하려면 아래 파일을 사용 중인 프로그램을 닫은 뒤 다시 시작하십시오.";
+    ls->errorFlashUnwritable    = "'%s'의 세이브 데이터를 쓰지 못했습니다.";
+    ls->errorFlashFixWritable   = "해결하려면 아래 파일에 쓸 수 있는지 확인한 뒤 다시 시작하십시오.";
     ls->errorPortableReadonly   = "이동 장치는 읽기 전용입니다.";        
     ls->errorMidiOpenFailed     = "MIDI 장치 '%s'을(를) 열 수 없습니다. 다른 응용 프로그램에서 사용 중일 수 있습니다.";
     ls->infoTitle               = "blueMSX+ 정보";
@@ -275,7 +279,7 @@ void langInitKorean(LanguageStrings* ls)
     ls->menuEthInterface        = "이더넷 인터페이스"; 
     ls->menuEthAcceptOthers     = "다른 기기의 연결 허용";
 
-    ls->menuHelpHelp            = "도움말 항목";
+    ls->menuHelpHelp            = "온라인 설명서";
     ls->menuHelpAbout           = "blueMSX+에 대하여";
 
     ls->menuFileCart            = "카트리지 슬롯";
@@ -480,8 +484,7 @@ void langInitKorean(LanguageStrings* ls)
                                   "======\r\n\r\n"
 				  "이 소프트웨어는 원본 그대로 배포되어야 하며, 명시적이든 암묵적이든 "
 				  "어떤 보증도 하지 않습니다.\r\n이 소프트웨어의 사용으로 일어나는 "
-				  "어떠한 문제에 대해서도 제작자에게는 책임이 없습니다.\r\n\r\n"
-                                  "더 자세한 것은 www.bluemsx.com에 방문해 주세요.";
+				  "어떠한 문제에 대해서도 제작자에게는 책임이 없습니다.";
 
     ls->dlgSavePreview          = "미리 보기";
     ls->dlgSaveDate             = "시간 저장됨:";

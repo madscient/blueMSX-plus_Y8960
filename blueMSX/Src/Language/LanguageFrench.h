@@ -88,6 +88,7 @@ void langInitFrench(LanguageStrings* ls)
     ls->errorCartV9968WithV9990 = "La cartouche V9968 ne peut pas être insérée en même temps qu'une GFX9000 ou une Video9000, car toutes deux prennent le contrôle de l'écran. Retirez d'abord l'autre cartouche.";
     ls->errorCartTwice          = "La cartouche %s ne peut pas être insérée dans les deux emplacements en même temps, car toutes deux utiliseraient les mêmes ports d'E/S. Retirez d'abord l'autre cartouche.";
     ls->errorCartTwiceEthernet  = "La cartouche %s ne peut pas être insérée dans les deux emplacements en même temps, car toutes deux utiliseraient la même interface Ethernet. Retirez d'abord l'autre cartouche.";
+    ls->errorCartTwiceSaveFile  = "La cartouche %s ne peut pas être insérée dans les deux emplacements en même temps, car toutes deux utiliseraient le même fichier de sauvegarde. Retirez d'abord l'autre cartouche.";
     ls->errorCartBuiltIn        = "Cette machine intègre %s ; il ne peut pas être inséré comme cartouche.";
     ls->errorCartBuiltInRemoved = "Cette machine intègre %s ; la cartouche a été retirée.";
     ls->errorDirDiskTooLarge    = "%d fichier(s) ne tenaient pas sur le disque et ont été omis.";
@@ -104,10 +105,11 @@ void langInitFrench(LanguageStrings* ls)
     ls->errorDirWriteHost       = "Les modifications faites par le MSX n'ont pas pu être écrites dans ce répertoire :\n%s\n\nLe répertoire est peut-être en lecture seule ou le disque est plein.\n\nAbandonner les modifications ?";
     ls->infoDirWriteState       = "Le MSX fonctionne à partir d'un état enregistré. Les modifications de ce répertoire ne seront pas écrites tant que le MSX n'aura pas été éteint puis rallumé.";
     ls->infoDirMemory           = "La mémoire nécessaire pour conserver les modifications du répertoire dépasse maintenant %d Mo.";
-    ls->errorNoHelp             = "Impossible de trouver le fichier d'aide.";
+    ls->errorNoHelp             = "Impossible d'ouvrir le manuel de blueMSX+.";
     ls->errorStartEmu           = "Erreur lors du lancement de l'émulateur.";
     ls->errorStartEmuNoMachine           = "Aucune machine MSX n'est configurée pour l'émulation. Choisissez-en une dans Options -> Emulation -> Type de MSX.";
     ls->errorStartEmuMachinesDirMissing  = "Le dossier Machines est introuvable.";
+    ls->errorStartEmuUseOwnMachinesDir   = "Voulez-vous utiliser désormais le dossier Machines suivant ?";
     ls->errorStartEmuMachineNotFound     = "La configuration de machine sélectionnée '%s' est introuvable.";
     ls->errorStartEmuConfigInvalid       = "Impossible de lire config.ini de la configuration de machine '%s'. Le fichier est peut-être corrompu ou provient d'une version incompatible.";
     ls->errorMissingFiles       = "Les fichiers suivants n'ont pas pu être chargés :";
@@ -119,6 +121,8 @@ void langInitFrench(LanguageStrings* ls)
     ls->errorFlashNotKept       = "Le lancement reste possible, mais vos sauvegardes ne seront pas conservées.";
     ls->errorFlashFixFile       = "Pour corriger cela, supprimez ou déplacez le fichier ci-dessous, puis relancez.";
     ls->errorFlashFixInUse      = "Pour corriger cela, fermez le programme qui utilise le fichier ci-dessous, puis relancez.";
+    ls->errorFlashUnwritable    = "La sauvegarde de %s n'a pas pu être écrite.";
+    ls->errorFlashFixWritable   = "Pour corriger cela, vérifiez que le fichier ci-dessous est accessible en écriture, puis relancez.";
     ls->errorPortableReadonly   = "Ce dispositif portable est uniquement en mode écriture";        
     ls->errorMidiOpenFailed     = "Impossible d'ouvrir le périphérique MIDI '%s'. Une autre application l'utilise peut-être.";
     ls->infoTitle               = "Info blueMSX+";
@@ -275,7 +279,7 @@ void langInitFrench(LanguageStrings* ls)
     ls->menuEthInterface        = "Interface D'Ethernet"; 
     ls->menuEthAcceptOthers     = "Accepter les connexions d'autres appareils";
 
-    ls->menuHelpHelp            = "Rubriques d'aide";
+    ls->menuHelpHelp            = "Manuel en ligne";
     ls->menuHelpAbout           = "A propos de blueMSX+";
 
     ls->menuFileCart            = "Port cartouche";
@@ -480,8 +484,7 @@ void langInitFrench(LanguageStrings* ls)
                                   "======\r\n\r\n"
                                   "Ce logiciel est livré \"tel quel\" sans garantie. "
                                   "L'auteur décline toute responsabilité en cas de dommages "
-                                  "liés à son utilisation.\r\n\r\n"
-                                  "Pour plus d'informations, consultez www.bluemsx.com.";
+                                  "liés à son utilisation.";
 
     ls->dlgSavePreview          = "Prévisualiser"; 
     ls->dlgSaveDate             = "Date:";
