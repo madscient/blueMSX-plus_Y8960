@@ -256,4 +256,4 @@ Y8960 の実装方針は madscient/openMSX_Y8960 から引いている。
 理由は `doc/fork/README.md` の「ライセンスと帰属」。
 
 OPLLEX の音色データは "Copyright free OPLL(x) ROM patches"（CC BY-SA）。
-帰属表示は `Src/SoundChips/Y8960OpllCore.c` と `user-guide.md` にある。
+帰属表示は `blueMSX/ReleaseFiles/Machines/Shared Roms/LICENSE-y8960_opll_voices.txt` と `user-guide.md` にある。

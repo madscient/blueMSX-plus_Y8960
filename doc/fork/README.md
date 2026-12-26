@@ -49,8 +49,10 @@ blueMSX+ 自身が [blueMSX](https://msxblue.com/bluemsx/) の非公式フォー
 （`feature/y8960` だけ。既定の枝 `main` の `README.md` は上流のままで、このフォークの案内は無い）。「アーカイブ済み」の一文は
 2026-11-23 に外した（ユーザー）。`README.ja.md` の案内は「Y8960 の問題はこのリポジトリへ」のまま英語版と食い違っていたので、同日、英語版に揃えた（ユーザー）。
 **2026-11-23 の取り込み（下の「取り込んだ記録」）から、`feature/y8960` のコードは上流の `develop` と同じである。** フォークに残るのは
-`doc/fork/`、`CLAUDE.md`、README の案内、`.gitattributes` と `.gitignore` のフォークの節、配布物の帰属表示（`blueMSX/ReleaseFiles/LICENSE.txt` と
-`Licenses/` の 7 本）だけ（**確認済み**: `git diff --name-only upstream/develop`）。それまでフォークにしか無かった次の 2 つは、そのときに外した（ユーザー判断）:
+`doc/fork/`、`CLAUDE.md`、README の案内、`.gitattributes` と `.gitignore` のフォークの節だけ（**確認済み**: `git diff --name-only upstream/develop`）。
+配布物の帰属表示（`blueMSX/ReleaseFiles/LICENSE.txt` と `Licenses/` の 7 本）は、上流が配布 zip に同じ役目の文書（`LICENSE`、`licenses/`、
+`blueMSX/license.txt`）を入れるようになったので外した（2026-12-26 ユーザー判断。上流がそれを続ける限り成り立つ。
+`y8960/implementation-plan.md` §11 の (92)(93)）。2026-11-23 までフォークにしか無かった次の 2 つは、そのときに外した（ユーザー判断）:
 
 - サウンドミキサー（個体ごとの音量・パン・有効と窓）。上流は #136 を取らず、音源ごと・ボイスごとの音量・ミュート・ソロ・メーターを自分で作った
   （c7579804）。11-14 の決定どおり、上流のミキサーに乗り換えた。フォークの配布版で保存したミキサーの設定（`sound.mix.*`）は読まれない。
@@ -408,8 +410,8 @@ blueMSX+ のファイルは冒頭に帰属を持つ。**どれも消さない。
 | `Src/SoundChips/ym2151.c` | GPLv2（blueMSX 由来） |
 | `Src/SoundChips/MameYM2151.c` | 明記なし（MAME の YM2151 の旧版。Jarek Burczynski）。blueMSX に同梱されている条件のまま |
 
-`Src/SoundChips/Y8960OpllCore.c` は Emu2413 のフォークなので MIT 表示を引き継ぎ、
-音色データの CC BY-SA 表示を併せて持つ。
+`Src/SoundChips/Y8960OpllCore.c` は Emu2413 のフォークなので MIT 表示を引き継ぐ。
+音色データは入っていない。
 
 **このファイルの中身は、書いた人ごとに条件が違う。** GPLv2 のリポジトリに在ることは、
 各部分の条件を変えない。
@@ -419,7 +421,6 @@ blueMSX+ のファイルは冒頭に帰属を持つ。**どれも消さない。
 | emu2413 本体 | Mitsutaka Okazaki | MIT（`Src/SoundChips/Emu2413/LICENSE`） |
 | セーブステート用の 2 関数と変更表記 | Hesoten（blueMSX+） | 明記なし。GPLv2 のプロジェクトの中で書かれた |
 | Y8960 向けの変更（4 面の音色表の器、バンクレジスタ、改名） | madscient | このフォークの著者自身 |
-| 音色データ | David Viens、Hubert Lamontagne | CC BY-SA。出典は版を書いていない |
 
 **このファイルを GPL でないリポジトリへ持ち出すときは、Hesoten の部分を外す。**
 madscient/DSAemuEngine（MIT）の写しはそうなっている（**確認済み** 2026-10-04: 2 つのファイルの差は、
@@ -429,13 +430,13 @@ madscient/DSAemuEngine（MIT）の写しはそうなっている（**確認済�
 
 **音色データの「継承」がプログラムの側に及ぶかは、作者の意向が分かっていない。**
 出典を明らかにしたまま、作者の反応を待つ（2026-10-04 ユーザー判断。
-`y8960/implementation-plan.md` §9.14）。配布物の `LICENSE.txt` は、データは CC BY-SA のまま、
-という立場で書いてある。
+`y8960/implementation-plan.md` §9.14）。配布物の `Machines/Shared Roms/LICENSE-y8960_opll_voices.txt` は、
+CC BY-SA が及ぶのは音色データだけ、という立場で書いてある。
 
 音色データを別の出所から持ち込むときは、その出所の表示も要る。
 **"Copyright free OPLL(x) ROM patches" (David Viens / Hubert Lamontagne、
-CC BY-SA) は `Src/SoundChips/Y8960OpllCore.c` に入っている。**
-同ファイル冒頭の音色テーブルに付いた出典表示が帰属表示なので、消さない。
+CC BY-SA) は `blueMSX/ReleaseFiles/Machines/Shared Roms/y8960_opll_voices.bin` に入っている。**
+隣の `LICENSE-y8960_opll_voices.txt` が帰属表示なので、消さない。
 詳細は `y8960/implementation-plan.md` §5.2。
 
 ## 作業の規則は `ai/` にある
