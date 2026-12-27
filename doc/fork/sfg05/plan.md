@@ -7,12 +7,12 @@ TL の動き方が違う。
 
 ## 0. 現在地
 
-**実装と試験は済み。PR は、ユーザーに直した文面を見せて OK をもらってから出す**（2026-12-27）。
+**PR #269 として出した。上流の返事待ち**（2026-12-27、直した文面を見たユーザーの ok の後）。CI は 5 本（Debug / Release × Win32 / x64 と、ブラウザ版）がすべて pass、`MERGEABLE`（**確認済み**: `gh pr checks`、同日）。
 
 | | |
 |---|---|
-| 枝 | `fix/sfg05-ym2164`。上流 `develop` `3fe33f8a` の上に 3 コミット（`00317b0f`、`21eea911`、`fa5a19da`）。**手元だけにあり、push していない** |
-| PR の文面 | [`pr-body.md`](pr-body.md)。題名は `Emulate the YM2164 (OPP) of the SFG-05` |
+| 枝 | `fix/sfg05-ym2164`。上流 `develop` `3fe33f8a` の上に 3 コミット（`00317b0f`、`21eea911`、`fa5a19da`）。`origin` に push 済み |
+| PR の文面 | [`pr-body.md`](pr-body.md)。出した本文と同じ。題名は `Emulate the YM2164 (OPP) of the SFG-05` |
 | 経緯 | b4 を外した 2 コミットの形で出すところを、ユーザーが止めた。塗る値が 2 つの実装で食い違うので、実チップを測ってからにする、という判断。同日に NukedEngine が測り、値が決まったので、b4 を足した |
 
 ## 1. 違いと根拠
@@ -51,7 +51,7 @@ Nuked-OPM は `f209e6e`、YM2151-LLE は `76f3f10` を読んだ。どちらも�
 ## 3. テストレジスタの b4
 
 09h の b4 が立っている間、YM2164 は 00h〜07h と 20h〜FFh を 1 つの値で塗り続ける。塗る値は、Nuked-OPM（`opm.c` の `OPM_DoRegWrite` の
-`mode_test[4]`）が 00h、YM2151-LLE（`fmopm.c` の `reg_data = 0xff`）が FFh で食い違っていた。**実物は FFh だった**（§1 の測定）。
+`mode_test[4]`）が 00h、YM2151-LLE（`fmopm.c` の `reg_data = 0xff`）が FFh で食い違っていた。**実物は FFh だった**（§1 の測定）。Nuked-OPM には NukedEngine が知らせた（[issue #19](https://github.com/nukeykt/Nuked-OPM/issues/19)、返事待ち）。
 
 | 実物で分かったこと | 限り |
 |---|---|
@@ -95,4 +95,4 @@ Nuked-OPM は `f209e6e`、YM2151-LLE は `76f3f10` を読んだ。どちらも�
 
 SFG-01 と直した SFG-05 は、b4 を足した版で取り直しても同じだった。b4 そのものはエミュレータの中では試していない（単体の試験だけ）。
 
-**見ていないもの**: SFG-05 の実機、オーディオビューアーの画面、Debug と Win32 の構成（PR を出せば上流の CI で分かる）。
+**見ていないもの**: SFG-05 の実機、オーディオビューアーの画面、b4 をエミュレータの中で使ったとき。
