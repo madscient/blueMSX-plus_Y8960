@@ -7,6 +7,9 @@
 # Exit status is non-zero if a build or a check fails. hash-probe only prints; compare its lines
 # between two trees.
 #
+# CORE_C, if set, names a MameYM2151.c to build instead of the tree's own, for running the probes on
+# a deliberately broken copy kept outside the tree.
+#
 # OLD=1 is for a tree from before YM2151Variant: state-probe is left out, because it needs the
 # variant, and opp-probe is expected to fail there.
 set -e
@@ -37,7 +40,8 @@ cc="cl /nologo /W3 /wd4100 /O2 /TC /D_CRT_SECURE_NO_WARNINGS"
 for d in SoundChips Memory Common Board Arch Utils Media VideoChips Emulator Debugger Language IoDevice Z80; do
     cc="$cc /I\"$src/$d\""
 done
-core="\"$src/SoundChips/MameYM2151.c\""
+core=${CORE_C:-$src/SoundChips/MameYM2151.c}
+core="\"$(winpath "$(dirname "$core")")/$(basename "$core")\""
 
 bat="$out/build.bat"
 {
